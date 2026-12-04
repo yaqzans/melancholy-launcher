@@ -101,8 +101,8 @@ The APK lands in `app/build/outputs/apk/debug/`. Application ID `com.yaqzans.mel
 ## Credits
 
 Melancholy Launcher started as a fork of **[Lens Launcher](https://github.com/ricknout/lens-launcher)** by
-[Nick Rout](https://github.com/ricknout), with contributions from Rish Bhardwaj and others. Lens Launcher is no longer
-maintained, but its magnifier grid is the heart of this app, and none of this would exist without it. Thank you.
+[Nick Rout](https://github.com/ricknout), with contributions from Rish Bhardwaj and others. Its magnifier grid
+is the heart of this app, and none of this would exist without it. Thank you.
 
 The magnifier follows the *Graphical Fisheye Views* method by Manojit Sarkar and Marc H. Brown (1993). Weather by
 [Open-Meteo](https://open-meteo.com).
