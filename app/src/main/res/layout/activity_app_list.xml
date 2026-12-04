@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App list panel: search at the bottom for the thumb, wave letter scroller on the right -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/app_list_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/panelBg"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:id="@+id/app_list_column"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:layout_marginTop="28dp"
+            android:layout_marginBottom="8dp"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="-0.02"
+            android:text="@string/app_list_title"
+            android:textColor="@color/panelInk"
+            android:textSize="30sp"/>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/app_list_recycler"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingStart="20dp"
+            android:paddingEnd="44dp"
+            android:paddingBottom="12dp"
+            android:scrollbars="none"/>
+
+        <EditText
+            android:id="@+id/app_list_search"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/panel_search_bg"
+            android:drawableStart="@android:drawable/ic_menu_search"
+            android:drawablePadding="8dp"
+            android:drawableTint="@color/panelMute"
+            android:imeOptions="actionGo"
+            android:inputType="text"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:singleLine="true"
+            android:textColor="@color/panelInk"
+            android:textColorHint="@color/panelMute"
+            android:textSize="15sp"/>
+    </LinearLayout>
+
+    <!-- wave scroller: on the lower part of the screen, where the thumb is -->
+    <nickrout.lenslauncher.ui.AlphabetStripView
+        android:id="@+id/app_list_strip"
+        android:layout_width="220dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:layout_marginTop="@dimen/app_list_strip_top"
+        android:layout_marginBottom="80dp"/>
+</FrameLayout>

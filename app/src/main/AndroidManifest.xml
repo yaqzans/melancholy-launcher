@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- weather on home: rough location only, and the network to ask Open-Meteo -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- fallback for "swipe down = notifications" when the accessibility service is off -->
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <!-- "Uninstall" in the app list (Android 9+ ignores ACTION_DELETE without it); Android still asks the user -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- usage halo from Android screen time; only granted by the user under Usage access -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".LensLauncherApplication"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:theme="@style/AppTheme"
+        android:supportsRtl="true">
+
+        <meta-data
+            android:name="DATABASE"
+            android:value="app_persistent.db" />
+        <meta-data
+            android:name="VERSION"
+            android:value="7" />
+        <meta-data
+            android:name="QUERY_LOG"
+            android:value="false" />
+        <meta-data
+            android:name="DOMAIN_PACKAGE_NAME"
+            android:value="nickrout.lenslauncher.model" />
+
+        <activity
+            android:name=".ui.HomeActivity"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:taskAffinity=""
+            android:theme="@style/HomeTheme"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:taskAffinity=""
+            android:theme="@style/AppTheme.NoActionBar"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <activity
+            android:name=".ui.WidgetsActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/PanelTheme" />
+
+        <activity
+            android:name=".ui.WalkthroughActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/PanelTheme" />
+
+        <activity
+            android:name=".ui.AppListActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/PanelTheme"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <activity
+            android:name=".ui.AboutActivity"
+            android:label="@string/activity_title_about"
+            android:theme="@style/AppTheme.NoActionBar">
+        </activity>
+
+        <activity
+            android:name=".ui.FakeLauncherActivity"
+            android:enabled="false"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".background.BroadcastReceivers$AppsUpdatedReceiver"
+            android:exported="false">
+        </receiver>
+
+        <service
+            android:name=".util.PollexNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".background.PollexAccessibilityService"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/pollex_accessibility" />
+        </service>
+
+        <receiver android:name=".background.BroadcastReceivers$AppsEditedReceiver">
+        </receiver>
+
+        <receiver android:name=".background.BroadcastReceivers$AppsVisibilityChangedReceiver">
+        </receiver>
+
+        <receiver android:name=".background.BroadcastReceivers$AppsLoadedReceiver">
+        </receiver>
+
+        <receiver android:name=".background.BroadcastReceivers$BackgroundChangedReceiver">
+        </receiver>
+
+        <receiver android:name=".background.BroadcastReceivers$NightModeReceiver">
+        </receiver>
+
+    </application>
+
+</manifest>

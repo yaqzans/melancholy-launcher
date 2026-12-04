@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Lens Dimensions -->
+    <dimen name="offset_system_vertical">30dp</dimen>
+    <dimen name="offset_system_horizontal">80dp</dimen>
+    <dimen name="height_lens_preview">240dp</dimen>
+
+    <!-- Pollex home in landscape: smaller clock up high, slimmer controls low, so the grid keeps real space -->
+    <dimen name="home_clock_margin_top">10dp</dimen>
+    <dimen name="home_clock_time_size">40sp</dimen>
+    <dimen name="home_clock_time_size_editorial">48sp</dimen>
+    <dimen name="home_clock_grid_gap">8dp</dimen>
+    <dimen name="home_joystick_size">60dp</dimen>
+    <dimen name="home_joystick_margin_bottom">18dp</dimen>
+    <dimen name="home_joystick_grid_gap">14dp</dimen>
+    <dimen name="app_list_strip_top">24dp</dimen>
+</resources>

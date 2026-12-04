@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/main_content"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/appbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/settingsBg"
+        android:stateListAnimator="@null"
+        app:elevation="0dp"
+        android:theme="@style/AppTheme.AppBarOverlay">
+
+        <androidx.appcompat.widget.Toolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:background="@android:color/transparent"
+            app:layout_scrollFlags="scroll|enterAlways"
+            app:popupTheme="@style/AppTheme.PopupOverlay"/>
+
+        <!-- large quiet title, like the panels; scrolls away with the page -->
+        <TextView
+            android:id="@+id/settings_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="22dp"
+            android:layout_marginBottom="14dp"
+            android:fontFamily="sans-serif-light"
+            android:letterSpacing="-0.01"
+            android:text="@string/settings_title"
+            android:textColor="@color/toolbarInk"
+            android:textSize="34sp"
+            app:layout_scrollFlags="scroll|enterAlways" />
+
+        <!-- search every setting by name or explanation -->
+        <EditText
+            android:id="@+id/settings_search"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/settings_seg_track"
+            android:drawableStart="@android:drawable/ic_menu_search"
+            android:drawablePadding="8dp"
+            android:hint="@string/settings_search_hint"
+            android:imeOptions="actionSearch"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:paddingStart="10dp"
+            android:paddingEnd="14dp"
+            android:textColor="@color/toolbarInk"
+            android:textColorHint="@color/panelMute"
+            android:textSize="15sp"
+            app:layout_scrollFlags="scroll|enterAlways" />
+
+        <!-- the three sections as a segmented control; stays pinned -->
+        <!-- the track carries the 3dp inset: padding on the TabLayout itself clipped the last pill's corners -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/settings_seg_track"
+            android:padding="3dp">
+
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabs"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@android:color/transparent"
+            app:tabMode="fixed"
+            app:tabGravity="fill"
+            app:tabMaxWidth="0dp"
+            app:tabIndicator="@drawable/settings_seg_pill"
+            app:tabIndicatorColor="@color/settingsSegPill"
+            app:tabIndicatorGravity="stretch"
+            app:tabIndicatorFullWidth="true"
+            app:tabIndicatorAnimationMode="elastic"
+            app:tabRippleColor="@null"
+            app:tabSelectedTextColor="@color/toolbarInk"
+            app:tabTextColor="@color/panelMute"
+            app:tabTextAppearance="@style/SettingsSegText"
+            app:tabPaddingStart="0dp"
+            app:tabPaddingEnd="0dp"
+            app:tabMinWidth="0dp" />
+
+        </FrameLayout>
+
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <androidx.viewpager.widget.ViewPager
+        android:id="@+id/viewpager"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
+
+    <!-- search results cover the pages while there is a query -->
+    <ListView
+        android:id="@+id/settings_search_results"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/settingsBg"
+        android:divider="@null"
+        android:visibility="gone"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab_sort"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="@dimen/margin_fab"
+        android:layout_gravity="bottom|end"
+        android:src="@drawable/ic_sort_white_24dp"
+        app:backgroundTint="@color/brandAccent"
+        app:fabSize="normal" />
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

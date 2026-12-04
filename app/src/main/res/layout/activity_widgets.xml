@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widgets panel (mockup v2 screen 6) -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widgets_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/panelBg"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="32dp">
+
+        <!-- title, and a "+" beside it: adding a widget is always one tap away, however long the panel gets -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:layout_marginBottom="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="-0.02"
+            android:text="@string/widgets_title"
+            android:textColor="@color/panelInk"
+            android:textSize="30sp"/>
+
+        <TextView
+            android:id="@+id/widgets_add_top"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/app_row_bg"
+            android:contentDescription="@string/widgets_add"
+            android:fontFamily="sans-serif-light"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text="+"
+            android:textColor="@color/panelInk"
+            android:textSize="32sp"/>
+        </LinearLayout>
+
+        <!-- Today card (Settings > Gesture pad > Today card), filled in code -->
+        <LinearLayout
+            android:id="@+id/today_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/widget_frame_bg"
+            android:orientation="vertical"
+            android:paddingStart="20dp"
+            android:paddingTop="18dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="16dp"
+            android:visibility="gone"/>
+
+        <!-- Calendar card (Settings > Widgets panel > Calendar card), filled in code -->
+        <LinearLayout
+            android:id="@+id/calendar_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/widget_frame_bg"
+            android:orientation="vertical"
+            android:paddingStart="20dp"
+            android:paddingTop="18dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="14dp"
+            android:visibility="gone"/>
+
+        <TextView
+            android:id="@+id/widgets_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="12dp"
+            android:lineSpacingMultiplier="1.25"
+            android:text="@string/widgets_empty"
+            android:textColor="@color/panelMute"
+            android:textSize="15sp"/>
+
+        <LinearLayout
+            android:id="@+id/widgets_column"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"/>
+
+        <TextView
+            android:id="@+id/widgets_add"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/widget_add_bg"
+            android:gravity="center"
+            android:text="@string/widgets_add"
+            android:textColor="@color/panelMute"
+            android:textSize="15sp"/>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

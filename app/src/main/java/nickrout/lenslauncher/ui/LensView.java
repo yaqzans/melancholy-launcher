@@ -1,0 +1,1371 @@
+package nickrout.lenslauncher.ui;
+
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.NinePatchDrawable;
+import android.os.Build;
+import androidx.core.content.ContextCompat;
+import android.util.AttributeSet;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.Animation;
+import android.view.animation.Transformation;
+
+import java.util.ArrayList;
+
+import nickrout.lenslauncher.R;
+import nickrout.lenslauncher.model.App;
+import nickrout.lenslauncher.model.AppPersistent;
+import nickrout.lenslauncher.model.Grid;
+import nickrout.lenslauncher.util.AppUtil;
+import nickrout.lenslauncher.util.LensCalculator;
+import nickrout.lenslauncher.util.Settings;
+import nickrout.lenslauncher.util.UsageTracker;
+import nickrout.lenslauncher.util.NotificationDots;
+
+/**
+ * Created by nickrout on 2016/04/02.
+ */
+public class LensView extends View implements GridAccessibility.Host {
+
+    private static final String TAG = "LensView";
+    private static final float EDGE_STRIP_DP = 16f;     // Back-gesture strip at the side edges
+    // critically damped spring, normalised to end at 1: quick start, soft settle, no overshoot
+    private static final android.view.animation.Interpolator SPRING = new android.view.animation.Interpolator() {
+        @Override
+        public float getInterpolation(float t) {
+            float k = 7f;
+            float end = 1f - (1f + k) * (float) Math.exp(-k);
+            return (1f - (1f + k * t) * (float) Math.exp(-k * t)) / end;
+        }
+    };
+    private static final float FLICK_DP_PER_S = 1800f;  // lift faster than this = cancel
+
+    private Paint mPaintIcons;
+    private Paint mPaintCircles;
+    private Paint mPaintTouchSelection;
+    private Paint mPaintText;
+    private Paint mPaintNewAppTag;
+    private Paint mPaintHalo;
+    private Paint mPaintHaloGap;
+    private Paint mPaintHaloGlow;
+    private int mHaloStyle = 0;
+    private boolean mReducedMotion = false;
+
+    // Home style "Tray": a soft graphite (or light) surface behind the grid
+    private boolean mTray = false;
+    private boolean mLightInk = false;
+    private final Paint mPaintTrayFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mPaintTrayEdge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF mTrayRect = new RectF();
+    private final android.graphics.Path mTrayClip = new android.graphics.Path();
+    private final android.util.SparseArray<android.graphics.MaskFilter> mHaloBlurs = new android.util.SparseArray<>();
+
+    private int mPageColor = 0; // Light mode: a solid warm page instead of the wallpaper (0 = wallpaper)
+
+    public void setPageColor(int color) {
+        if (color != mPageColor) {
+            mPageColor = color;
+            invalidate();
+        }
+    }
+
+    public void setTray(boolean tray) {
+        if (tray != mTray) {
+            mTray = tray;
+            invalidate();
+        }
+    }
+
+    // Tray: the icons are laid out inside the tray, and the tray is drawn TRAY_PAD around the icons on every side, so
+    // the space between the tray edge and the icons is the same at the top, bottom, left and right.
+    private static final float TRAY_MARGIN = 12f; // dp from the screen edge to the tray
+    private static final float TRAY_PAD = 16f;    // dp from the tray edge to the icons
+
+    private float trayX() {
+        return mTray && mDrawType == DrawType.APPS ? (TRAY_MARGIN + TRAY_PAD) * getResources().getDisplayMetrics().density : 0f;
+    }
+
+    private float trayY() {
+        return mTray && mDrawType == DrawType.APPS ? (TRAY_PAD - 8f) * getResources().getDisplayMetrics().density : 0f;
+    }
+
+    // the grid for this frame: one place, so drawing, tapping, the launch animation and the magnet always agree
+    private Grid gridFor(float gridTop, float gridBottom, int itemCount) {
+        return cachedGrid((int) (getWidth() - (mInsets.left + mInsets.right) - 2 * trayX()),
+                (int) (getHeight() - (gridTop + gridBottom) - 2 * trayY()), itemCount);
+    }
+
+    private void drawTray(Canvas canvas) {
+        if (!mTray || mGridArea.isEmpty() || mApps == null || mApps.isEmpty()) {
+            return;
+        }
+        float d = getResources().getDisplayMetrics().density;
+        mPaintTrayFill.setColor(mPageColor != 0 ? Color.argb(14, 36, 34, 31) // a faint graphite tint on the light page
+                : mLightInk ? Color.argb(115, 255, 255, 255) : Color.argb(140, 20, 19, 21));
+        mPaintTrayEdge.setStyle(Paint.Style.STROKE);
+        mPaintTrayEdge.setStrokeWidth(1f * d);
+        mPaintTrayEdge.setColor(mLightInk ? Color.argb(52, 0, 0, 0) : Color.argb(48, 245, 245, 247));
+        Grid g = gridFor(mGridArea.top, getHeight() - mGridArea.bottom, mApps.size());
+        int cols = Math.max(1, g.getItemCountHorizontal());
+        int rows = Math.max(1, g.getItemCountVertical());
+        float iconLeft = mInsets.left + trayX() + g.getSpacingHorizontal();
+        float iconTop = mGridArea.top + trayY() + g.getSpacingVertical();
+        float iconRight = iconLeft + cols * g.getItemSize() + (cols - 1) * g.getSpacingHorizontal();
+        float iconBottom = iconTop + rows * g.getItemSize() + (rows - 1) * g.getSpacingVertical();
+        float pad = TRAY_PAD * d;
+        mTrayRect.set(iconLeft - pad, iconTop - pad, iconRight + pad, iconBottom + pad);
+        float r = 30 * d;
+        canvas.drawRoundRect(mTrayRect, r, r, mPaintTrayFill);
+        canvas.drawRoundRect(mTrayRect, r, r, mPaintTrayEdge);
+        mTrayClip.rewind();
+        mTrayClip.addRoundRect(mTrayRect, r, r, android.graphics.Path.Direction.CW);
+    }
+
+    public void setReducedMotion(boolean reduced) {
+        mReducedMotion = reduced;
+        invalidate();
+    }
+    private boolean mHaloFromSystem = false;
+    private float mHaloGlowBlur = -1f;
+    private android.text.TextPaint mPaintGridName;
+
+    private float mTouchX = -Float.MAX_VALUE;
+    private float mTouchY = -Float.MAX_VALUE;
+
+    private boolean mInsideRect = false;
+    private RectF mRectToSelect = new RectF(0, 0, 0, 0);
+    private boolean mMustVibrate = true;
+    private int mSelectIndex;
+
+    private ArrayList<App> mApps;
+    private ArrayList<Bitmap> mAppIcons;
+    private PackageManager mPackageManager;
+
+    private float mAnimationMultiplier = 0.0f;
+    private boolean mAnimationHiding = false;
+
+    private int mNumberOfCircles;
+    private float mTouchSlop;
+    private boolean mMoving;
+
+    private Settings mSettings;
+
+    private NinePatchDrawable mWorkspaceBackgroundDrawable;
+
+    private Rect mInsets = new Rect(0, 0, 0, 0);
+
+    // True while resetLens() cancels a running animation, so the hide animation's end does not launch an app.
+    private boolean mSuppressLaunch = false;
+    // True when the app was already opened on release, so the end of the close animation must not open it again.
+    private boolean mLaunched = false;
+
+    // Absolute y where the grid may start (below the home clock). 0 = just below the status bar.
+    private float mGridTop = 0f;
+
+    // Told how open the lens is (0 = closed, 1 = fully open), so the home screen can fade its clock.
+    public interface LensListener {
+        void onLensProgress(float progress);
+    }
+
+    private LensListener mLensListener;
+
+    public void setLensListener(LensListener lensListener) {
+        mLensListener = lensListener;
+    }
+
+    // Space kept free at the bottom (for the joystick), measured from the bottom edge.
+    private float mGridBottomReserve = 0f;
+    // Grid area of the last frame, so the joystick can keep the lens inside it.
+    private final RectF mGridArea = new RectF();
+
+    public void setGridBottomReserve(float reserve) {
+        if (reserve != mGridBottomReserve) {
+            mGridBottomReserve = reserve;
+            invalidate();
+        }
+    }
+
+    // ---- Joystick (roadmap step 8): drives the same lens as a finger, from the corner.
+
+    // True from joystick press until the lens has closed after release.
+    private boolean mJoystickDriving = false;
+    // True from finger down on the grid until it lifts or is cancelled.
+    private boolean mFingerDriving = false;
+    // flick-to-cancel: finger speed at lift
+    private android.view.VelocityTracker mVelocity;
+    private Paint mPaintNotifDot;
+    private Paint mPaintNotifRing;
+    private String mDotAccent = null;
+
+    // Joystick style "travelling dot": the dot leaves the corner and is drawn here, at the lens point.
+    private boolean mTravellingDot = false;
+    private Paint mPaintTravelDot;
+    private Paint mPaintTravelRing;
+    // Joystick crosshair: where the cursor really is, in the lines' ink, partly see-through
+    private final Paint mPaintCross = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final int CROSS_ALPHA = 170;
+    // the joystick magnifies less than a finger, so the icons around the cursor stay readable
+    private static final float JOYSTICK_ZOOM = 0.5f;
+
+    public void setTravellingDot(boolean travellingDot) {
+        mTravellingDot = travellingDot;
+    }
+
+    // Cancel zone: push the lens (finger or joystick) up past the grid, into the clock area, and let go = nothing opens.
+    private boolean mCancelArmed = false;
+    private android.text.TextPaint mPaintCancelText;
+    private Paint mPaintCancelPill;
+
+    // Light wallpaper: graphite ink, light band between icon and ring (the reverse of the dark-wallpaper look)
+    public void setLightWallpaper(boolean light) {
+        mLightInk = light;
+        int ink = nickrout.lenslauncher.util.Ink.inkFor(light);
+        nickrout.lenslauncher.util.Ink.recolor(ink, mPaintGridName, mPaintHalo, mPaintHaloGlow, mPaintTravelDot, mPaintTravelRing);
+        mPaintCross.setColor(ink);
+        mPaintHaloGap.setColor(light ? Color.argb(217, 255, 255, 255) : Color.argb(217, 0, 0, 0));
+        mPaintGridName.setShadowLayer(LensCalculator.convertDpToPixel(2f, getContext()), 0, 0,
+                light ? Color.argb(120, 255, 255, 255) : Color.argb(160, 0, 0, 0));
+        invalidate();
+    }
+
+    private float cancelReach() {
+        return LensCalculator.convertDpToPixel(130f, getContext());
+    }
+
+    private float cancelLine() {
+        return mGridArea.top - LensCalculator.convertDpToPixel(6f, getContext());
+    }
+
+    /**
+     * The thumb on the joystick can travel far up and inwards but only a little down and outwards before it meets the
+     * screen edge. So the cursor starts that far (times the joystick gain) from the bottom outer corner of the grid:
+     * every icon is then reachable, and the most room is where the thumb has the most room.
+     */
+    public void joystickBegin(float downRawX, float downRawY, float gain) {
+        if (mDrawType != DrawType.APPS || mApps == null || mApps.isEmpty() || mFingerDriving || mAnimationHiding) {
+            return; // a finger already drives the magnifier
+        }
+        clearAnimation();
+        mJoystickDriving = true;
+        if (mTouchX < 0 || mTouchY < 0 || !mGridArea.contains(mTouchX, mTouchY)) {
+            if (mGridArea.isEmpty()) {
+                mTouchX = getWidth() / 2f;
+                mTouchY = getHeight() / 2f;
+            } else {
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                float margin = 12f * dm.density; // the thumb never quite reaches the very edge
+                View root = getRootView(); // the whole window, measured on screen (edge to edge)
+                int[] at = new int[2];
+                root.getLocationOnScreen(at);
+                float screenLeft = at[0], screenRight = at[0] + root.getWidth(), screenBottom = at[1] + root.getHeight();
+                boolean onRight = downRawX > (screenLeft + screenRight) / 2f;
+                float slowest = gain * JoystickView.ACCEL_MIN; // reachable even when moving slowly
+                float roomOut = Math.max(0f, (onRight ? screenRight - downRawX : downRawX - screenLeft) - margin) * slowest;
+                float roomDown = Math.max(0f, screenBottom - downRawY - margin) * slowest;
+                float inX = Math.min(roomOut, mGridArea.width() * 0.5f);
+                float inY = Math.min(roomDown, mGridArea.height() * 0.5f);
+                mTouchX = onRight ? mGridArea.right - inX : mGridArea.left + inX;
+                mTouchY = mGridArea.bottom - inY;
+            }
+        }
+        mSelectIndex = -1;
+        mMoving = true;
+        startAnimation(new LensAnimation(true));
+        invalidate();
+    }
+
+    // Magnetic cursor (bubble cursor): on slow joystick moves the cursor is pulled gently towards the nearest icon
+    // centre, so it settles on an app instead of between two. The pull is never more than about half the thumb's own move (it scales with Magnet strength),
+    // so the thumb always wins and the cursor never drifts while the thumb rests.
+    // Settings > Bottom bar > Magnet strength, 1..10. Level 5 is 0.35 pull, 60% cap, up to 0.35 dp/ms.
+    private float mGridTopUsed = 0f;
+
+    public void joystickMove(float dx, float dy, float speed) {
+        if (!mMoving || !mJoystickDriving) {
+            return;
+        }
+        float x = mTouchX + dx;
+        float y = mTouchY + dy;
+        float move = (float) Math.hypot(dx, dy);
+        boolean magnet = mSettings.getBoolean(Settings.KEY_MAGNET);
+        int level = magnet ? Math.max(1, Math.min(10, mSettings.getInt(Settings.KEY_MAGNET_STRENGTH, Settings.DEFAULT_MAGNET_STRENGTH))) : 0;
+        float magnetSpeed = 0.25f + 0.02f * level;   // dp per ms: faster than this, no pull at all
+        float magnetStrength = 0.07f * level;        // share of the distance to the centre, per move
+        if (magnet && speed < magnetSpeed && move > 0f && y >= mGridArea.top) {
+            float[] c = nearestIconCentre(x, y);
+            if (c != null) {
+                float px = (c[0] - x) * magnetStrength * (1f - speed / magnetSpeed);
+                float py = (c[1] - y) * magnetStrength * (1f - speed / magnetSpeed);
+                float pull = (float) Math.hypot(px, py);
+                float cap = (0.4f + 0.04f * level) * move; // the thumb always keeps the upper hand
+                if (pull > cap) {
+                    px *= cap / pull;
+                    py *= cap / pull;
+                }
+                x += px;
+                y += py;
+            }
+        }
+        mTouchX = Math.max(mGridArea.left, Math.min(mGridArea.right, x));
+        float top = Math.max(0f, mGridArea.top - cancelReach());
+        mTouchY = Math.max(top, Math.min(mGridArea.bottom, y));
+        invalidate();
+    }
+
+    // Centre of the nearest filled grid slot, in the flat (unmagnified) grid. With the lens on that point the icon sits
+    // exactly under it, because the lens never moves the item at its own centre.
+    private float[] nearestIconCentre(float x, float y) {
+        Grid g = mGridCache;
+        if (g == null || g.getItemCountHorizontal() <= 0 || g.getItemCount() <= 0) {
+            return null;
+        }
+        float item = g.getItemSize();
+        float stepX = item + g.getSpacingHorizontal();
+        float stepY = item + g.getSpacingVertical();
+        float x0 = mInsets.left + trayX() + g.getSpacingHorizontal() + item / 2f;
+        float y0 = mGridTopUsed + trayY() + g.getSpacingVertical() + item / 2f;
+        int cols = g.getItemCountHorizontal();
+        int rows = g.getItemCountVertical();
+        int xi = Math.max(0, Math.min(cols - 1, Math.round((x - x0) / stepX)));
+        int yi = Math.max(0, Math.min(rows - 1, Math.round((y - y0) / stepY)));
+        if (yi == rows - 1) {
+            xi = Math.max(0, Math.min(cols - 1, Math.round((x - lastRowShift(g) - x0) / stepX)));
+        }
+        if (yi * cols + xi >= g.getItemCount()) {
+            // an empty slot in the last row: use the last icon of that row, or the row above
+            int last = g.getItemCount() - 1;
+            if (yi * cols > last) {
+                yi = Math.max(0, yi - 1);
+            } else {
+                xi = last - yi * cols;
+            }
+        }
+        float shift = yi == rows - 1 ? lastRowShift(g) : 0f;
+        return new float[]{x0 + xi * stepX + shift, y0 + yi * stepY};
+    }
+
+    public void joystickEnd() {
+        if (!mMoving || !mJoystickDriving) {
+            return;
+        }
+        releaseLens();
+        mMoving = false;
+    }
+
+    public void setGridTop(float gridTop) {
+        if (gridTop != mGridTop) {
+            mGridTop = gridTop;
+            invalidate();
+        }
+    }
+
+    private void notifyLensProgress(float progress) {
+        if (mLensListener != null) {
+            mLensListener.onLensProgress(progress);
+        }
+    }
+
+    public enum DrawType {
+        APPS,
+        CIRCLES
+    }
+
+    private DrawType mDrawType;
+
+    public void setDrawType(DrawType drawType) {
+        mDrawType = drawType;
+        invalidate();
+    }
+
+    public LensView(Context context) {
+        super(context);
+        init();
+    }
+
+    public LensView(Context context, AttributeSet attrs) {
+        super(context, attrs);
+        init();
+    }
+
+    public LensView(Context context, AttributeSet attrs, int defStyle) {
+        super(context, attrs, defStyle);
+        init();
+    }
+
+    public void setApps(ArrayList<App> apps, ArrayList<Bitmap> appIcons) {
+        mApps = apps;
+        mAppIcons = appIcons;
+        if (mAccessibility != null) {
+            mAccessibility.invalidateRoot(); // TalkBack sees the new list
+        }
+        mIdentifiers = new String[apps.size()];
+        mPackages = new String[apps.size()];
+        mAppsVersion++;
+        for (int i = 0; i < apps.size(); i++) {
+            mPackages[i] = apps.get(i).getPackageName().toString();
+            mIdentifiers[i] = AppPersistent.generateIdentifier(
+                    apps.get(i).getPackageName().toString(), apps.get(i).getName().toString());
+        }
+        invalidate();
+    }
+
+    // Per-app keys and the halo setting, prepared once instead of on every frame.
+    private String[] mIdentifiers = new String[0];
+    private boolean mUsageRingsEnabled = true;
+    private boolean mAppNamesEnabled = false;
+    private float mGridCellWidth = 0f;
+
+    public void setPackageManager(PackageManager packageManager) {
+        mPackageManager = packageManager;
+    }
+
+    private GridAccessibility mAccessibility;
+
+    @Override
+    public View view() {
+        return this;
+    }
+
+    @Override
+    public int appCount() {
+        return mApps == null ? 0 : Math.min(mApps.size(), mAppIcons.size());
+    }
+
+    @Override
+    public CharSequence appLabel(int index) {
+        return mApps.get(index).getLabel();
+    }
+
+    @Override
+    public boolean appBounds(int index, RectF out) {
+        return restRect(index, out);
+    }
+
+    @Override
+    public int appAt(float x, float y) {
+        return hitTest(x, y, new RectF());
+    }
+
+    @Override
+    public void openApp(int index) {
+        if (index >= 0 && mApps != null && index < mApps.size()) {
+            mSelectIndex = index;
+            mRectToSelect = null;
+            launchApp();
+        }
+    }
+
+    @Override
+    protected boolean dispatchHoverEvent(MotionEvent event) {
+        return (mAccessibility != null && mAccessibility.dispatchHoverEvent(event)) || super.dispatchHoverEvent(event);
+    }
+
+    private void init() {
+        mAccessibility = new GridAccessibility(this);
+        androidx.core.view.ViewCompat.setAccessibilityDelegate(this, mAccessibility);
+        mApps = new ArrayList<>();
+        mAppIcons = new ArrayList<>();
+        mDrawType = DrawType.APPS;
+        setBackgroundColor(ContextCompat.getColor(getContext(), R.color.colorTransparent));
+        mSettings = new Settings(getContext());
+        setupPaints();
+        mWorkspaceBackgroundDrawable = (NinePatchDrawable) ContextCompat.getDrawable(getContext(), R.drawable.workspace_bg);
+        mTouchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+    }
+
+    @Override
+    protected boolean fitSystemWindows(Rect insets) {
+        mInsets = insets;
+        return true;
+    }
+
+    private void setupPaints() {
+        mPaintIcons = new Paint();
+        mPaintIcons.setAntiAlias(true);
+        mPaintIcons.setStyle(Paint.Style.FILL);
+        mPaintIcons.setFilterBitmap(true);
+        mPaintIcons.setDither(true);
+
+        mPaintCircles = new Paint();
+        mPaintCircles.setAntiAlias(true);
+        mPaintCircles.setStyle(Paint.Style.FILL);
+        mPaintCircles.setColor(ContextCompat.getColor(getContext(), R.color.colorCircles));
+
+        mPaintTouchSelection = new Paint();
+        mPaintTouchSelection.setAntiAlias(true);
+        mPaintTouchSelection.setStyle(Paint.Style.STROKE);
+        mPaintTouchSelection.setColor(Color.parseColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR)));
+        mPaintTouchSelection.setStrokeWidth(getResources().getDimension(R.dimen.stroke_width_touch_selection));
+
+        mPaintText = new Paint();
+        mPaintText.setAntiAlias(true);
+        mPaintText.setStyle(Paint.Style.FILL);
+        mPaintText.setColor(ContextCompat.getColor(getContext(), R.color.colorWhite));
+        mPaintText.setTextSize(getResources().getDimension(R.dimen.text_size_lens));
+        mPaintText.setTextAlign(Paint.Align.CENTER);
+        mPaintText.setTypeface(Typeface.createFromAsset(getContext().getAssets(),"fonts/RobotoCondensed-Regular.ttf"));
+
+        mPaintTravelDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        mPaintTravelDot.setColor(Color.rgb(245, 245, 247));
+        mPaintTravelDot.setShadowLayer(LensCalculator.convertDpToPixel(4f, getContext()), 0, 0, Color.argb(140, 0, 0, 0));
+        mPaintCross.setColor(Color.rgb(245, 245, 247));
+        mPaintTravelRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+        mPaintTravelRing.setStyle(Paint.Style.STROKE);
+        mPaintTravelRing.setStrokeWidth(LensCalculator.convertDpToPixel(1f, getContext()));
+        mPaintTravelRing.setColor(Color.argb(110, 245, 245, 247));
+
+        mPaintCancelText = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        mPaintCancelText.setTextAlign(Paint.Align.CENTER);
+        mPaintCancelText.setTextSize(LensCalculator.convertDpToPixel(14f, getContext()));
+        mPaintCancelText.setColor(Color.rgb(17, 17, 17));
+        mPaintCancelPill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        mPaintCancelPill.setColor(Color.rgb(245, 245, 247));
+
+        mPaintGridName = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        mPaintGridName.setTextAlign(Paint.Align.CENTER);
+        mPaintGridName.setTextSize(LensCalculator.convertDpToPixel(9f, getContext()));
+        mPaintGridName.setColor(Color.argb(210, 245, 245, 247));
+        mPaintGridName.setShadowLayer(LensCalculator.convertDpToPixel(2f, getContext()), 0, 0, Color.argb(160, 0, 0, 0));
+
+        mPaintHalo = new Paint();
+        mPaintHalo.setAntiAlias(true);
+        mPaintHalo.setStyle(Paint.Style.STROKE);
+        mPaintHalo.setColor(Color.WHITE);
+        mPaintHalo.setStrokeWidth(LensCalculator.convertDpToPixel(1.2f, getContext()));
+        // dark band between icon and ring, so the ring reads even on white icons
+        mPaintHaloGap = new Paint(Paint.ANTI_ALIAS_FLAG);
+        mPaintHaloGap.setStyle(Paint.Style.STROKE);
+        mPaintHaloGap.setColor(Color.argb(217, 0, 0, 0));
+        // soft glow behind the ring
+        mPaintHaloGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        mPaintHaloGlow.setStyle(Paint.Style.STROKE);
+        mPaintHaloGlow.setColor(Color.WHITE);
+        mPaintHaloGlow.setStrokeWidth(LensCalculator.convertDpToPixel(2.5f, getContext()));
+
+        mPaintNewAppTag = new Paint();
+        mPaintNewAppTag.setAntiAlias(true);
+        mPaintNewAppTag.setStyle(Paint.Style.FILL);
+        mPaintNewAppTag.setColor(Color.parseColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR)));
+        mPaintNewAppTag.setDither(true);
+        mPaintNewAppTag.setShadowLayer(getResources().getDimension(R.dimen.shadow_text),
+                getResources().getDimension(R.dimen.shadow_text),
+                getResources().getDimension(R.dimen.shadow_text),
+                ContextCompat.getColor(getContext(), R.color.colorShadow));
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (mDrawType == DrawType.APPS) {
+            mUsageRingsEnabled = mSettings.getBoolean(Settings.KEY_USAGE_RINGS);
+            mHaloStyle = mSettings.getInt(Settings.KEY_HALO_STYLE, Settings.DEFAULT_HALO_STYLE);
+            if (mHaloStyle == 0 && mReducedMotion) {
+                mHaloStyle = 1; // glow costs battery: keep the gap, drop the glow
+            }
+            mHaloFromSystem = mSettings.getInt(Settings.KEY_HALO_SOURCE, Settings.DEFAULT_HALO_SOURCE) == 1
+                    && nickrout.lenslauncher.util.SystemUsage.hasAccess(getContext());
+            mAppNamesEnabled = mSettings.getBoolean(Settings.KEY_APP_NAMES);
+            mFocusFaded = nickrout.lenslauncher.util.FocusHours.fadedNow(mSettings);
+            scheduleFocusRedraw();
+            if (mSettings.getString(Settings.KEY_BACKGROUND).equals("Color")) {
+                canvas.drawColor(Color.parseColor(mSettings.getString(Settings.KEY_BACKGROUND_COLOR)));
+            }
+            if (mPageColor != 0) {
+                canvas.drawColor(mPageColor);
+            }
+            mPaintNewAppTag.setColor(Color.parseColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR)));
+            drawWorkspaceBackground(canvas);
+            updateGridArea(); // the tray is drawn before the grid: give it this frame's area, not the last one's
+            drawTray(canvas);
+            if (mApps != null) {
+                // Tray: magnified icons stay inside the tray and are cut at its rounded edge, never spill over it
+                boolean clip = mTray && !mTrayClip.isEmpty();
+                if (clip) {
+                    canvas.save();
+                    canvas.clipPath(mTrayClip);
+                }
+                drawGrid(canvas, mApps.size());
+                if (clip) {
+                    canvas.restore();
+                }
+                drawOverlays(canvas);
+            }
+            if (mSettings.getBoolean(Settings.KEY_SHOW_TOUCH_SELECTION)) {
+                drawTouchSelection(canvas);
+            }
+        } else if (mDrawType == DrawType.CIRCLES) {
+            mNumberOfCircles = 100;
+            mTouchX = getWidth() / 2;
+            mTouchY = getHeight() / 2;
+            drawGrid(canvas, mNumberOfCircles);
+        }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (mDrawType == DrawType.APPS) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: {
+                    if (mJoystickDriving || mAnimationHiding) {
+                        return true; // joystick in use, or the magnifier is closing to open an app
+                    }
+                    float edge = LensCalculator.convertDpToPixel(EDGE_STRIP_DP, getContext());
+                    if (event.getX() < edge || event.getX() > getWidth() - edge) {
+                        return false; // a Back swipe from the screen edge: never magnify or open anything
+                    }
+                    mFingerDriving = true;
+                    if (mVelocity != null) mVelocity.recycle();
+                    mVelocity = android.view.VelocityTracker.obtain();
+                    mVelocity.addMovement(event);
+                    if (event.getX() < 0.0f) {
+                        mTouchX = 0.0f;
+                    } else {
+                        mTouchX = event.getX();
+                    }
+                    if (event.getY() < 0.0f) {
+                        mTouchY = 0.0f;
+                    } else {
+                        mTouchY = event.getY();
+                    }
+                    mSelectIndex = -1;
+                    mMoving = false;
+                    invalidate();
+                    return true;
+                }
+                case MotionEvent.ACTION_MOVE: {
+                    if (!mFingerDriving) {
+                        return true;
+                    }
+                    if (mVelocity != null) mVelocity.addMovement(event);
+                    if (!mMoving && Math.sqrt(Math.pow(event.getX() - mTouchX, 2) + Math.pow(event.getY() - mTouchY, 2)) > mTouchSlop) {
+                        mMoving = true;
+                        LensAnimation lensShowAnimation = new LensAnimation(true);
+                        startAnimation(lensShowAnimation);
+                    }
+
+                    if (!mMoving) {
+                        return true;
+                    }
+
+                    if (event.getX() < 0.0f) {
+                        mTouchX = 0.0f;
+                    } else {
+                        mTouchX = event.getX();
+                    }
+                    if (event.getY() < 0.0f) {
+                        mTouchY = 0.0f;
+                    } else {
+                        mTouchY = event.getY();
+                    }
+                    invalidate();
+                    return true;
+                }
+                case MotionEvent.ACTION_UP: {
+                    if (!mFingerDriving) {
+                        return true;
+                    }
+                    mFingerDriving = false;
+                    if (mMoving) {
+                        if (isFlick(event)) {
+                            mCancelArmed = true; // still moving fast when lifted: treat as "never mind"
+                        }
+                        releaseLens();
+                        mMoving = false;
+                    } else {
+                        // a tap: find the icon under the finger now, instead of relying on a frame having
+                        // been drawn between down and up (a quick tap could otherwise open nothing)
+                        RectF hit = new RectF();
+                        int index = hitTest(event.getX(), event.getY(), hit);
+                        if (index >= 0) {
+                            mSelectIndex = index;
+                            mRectToSelect = hit;
+                            mInsideRect = true;
+                        }
+                        performLaunchVibration();
+                        launchApp();
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL: {
+                    // The system took the touch away (screen off, home gesture, app switch).
+                    // Without this the lens stayed zoomed until the next touch.
+                    resetLens();
+                    return true;
+                }
+                default: {
+                    return super.onTouchEvent(event);
+                }
+            }
+        }
+        return super.onTouchEvent(event);
+    }
+
+    // Thumb reach: slot -> app index (null = normal order)
+    private int[] mSlotToApp = null;
+
+    private String[] mPackages = new String[0];
+    private int mAppsVersion = 0;
+    private String mSlotKey = "";
+    private long mSlotAt = 0;
+
+    // cheap when nothing changed: the full mapping is only rebuilt when the grid, the apps or the settings change,
+    // or once a minute (usage moves slowly)
+    private void updateSlotMap(Grid grid) {
+        if (mApps == null || mSettings.getSortType() != nickrout.lenslauncher.util.AppSorter.SortType.THUMB_REACH
+                || grid.getItemCountHorizontal() <= 0) {
+            mSlotToApp = null;
+            return;
+        }
+        boolean screenTime = mSettings.getInt(Settings.KEY_HALO_SOURCE, Settings.DEFAULT_HALO_SOURCE) == 1
+                && nickrout.lenslauncher.util.SystemUsage.hasAccessCached(getContext());
+        boolean left = mSettings.getBoolean(Settings.KEY_LEFT_HANDED);
+        String key = mAppsVersion + "|" + grid.getItemCountHorizontal() + "|" + grid.getItemCountVertical() + "|" + left + "|" + screenTime;
+        long now = System.currentTimeMillis();
+        if (mSlotToApp != null && key.equals(mSlotKey) && now - mSlotAt < 60_000L) {
+            return;
+        }
+        mSlotKey = key;
+        mSlotAt = now;
+        mSlotToApp = nickrout.lenslauncher.util.ThumbReach.mapping(getContext(), mIdentifiers, mPackages,
+                grid.getItemCountHorizontal(), grid.getItemCountVertical(), left, screenTime);
+    }
+
+    private int appAtSlot(int slot) {
+        if (mSlotToApp == null || slot < 0 || slot >= mSlotToApp.length) {
+            return slot;
+        }
+        return mSlotToApp[slot];
+    }
+
+    // Where app [index] sits on the resting grid (no magnification). False if it is not on the grid.
+    private boolean restRect(int index, RectF out) {
+        if (mApps == null || index < 0 || index >= mApps.size()) {
+            return false;
+        }
+        float gridTop = Math.max(mInsets.top, mGridTop);
+        float gridBottom = Math.max(mInsets.bottom, mGridBottomReserve);
+        Grid grid = gridFor(gridTop, gridBottom, mApps.size());
+        if (grid.getItemCountHorizontal() <= 0) {
+            return false;
+        }
+        updateSlotMap(grid);
+        int slot = mSlotToApp == null ? index : nickrout.lenslauncher.util.ThumbReach.slotOf(index);
+        int xi = slot % grid.getItemCountHorizontal();
+        int yi = slot / grid.getItemCountHorizontal();
+        float left = mInsets.left + trayX() + (xi + 1) * grid.getSpacingHorizontal() + xi * grid.getItemSize()
+                + (yi == grid.getItemCountVertical() - 1 ? lastRowShift(grid) : 0f);
+        float top = gridTop + trayY() + (yi + 1) * grid.getSpacingVertical() + yi * grid.getItemSize();
+        out.set(left, top, left + grid.getItemSize(), top + grid.getItemSize());
+        return true;
+    }
+
+    // Index of the app icon at (x, y) on the resting grid (no magnification), or -1. Fills outRect.
+    private int hitTest(float x, float y, RectF outRect) {
+        if (mApps == null || mApps.isEmpty()) {
+            return -1;
+        }
+        float gridTop = Math.max(mInsets.top, mGridTop);
+        float gridBottom = Math.max(mInsets.bottom, mGridBottomReserve);
+        Grid grid = gridFor(gridTop, gridBottom, mApps.size());
+        updateSlotMap(grid);
+        for (int yi = 0; yi < grid.getItemCountVertical(); yi++) {
+            for (int xi = 0; xi < grid.getItemCountHorizontal(); xi++) {
+                int index = yi * grid.getItemCountHorizontal() + xi;
+                if (index >= mApps.size()) {
+                    return -1;
+                }
+                float left = mInsets.left + trayX() + (xi + 1) * grid.getSpacingHorizontal() + xi * grid.getItemSize()
+                        + (yi == grid.getItemCountVertical() - 1 ? lastRowShift(grid) : 0f);
+                float top = gridTop + trayY() + (yi + 1) * grid.getSpacingVertical() + yi * grid.getItemSize();
+                if (x >= left && x <= left + grid.getItemSize() && y >= top && y <= top + grid.getItemSize()) {
+                    outRect.set(left, top, left + grid.getItemSize(), top + grid.getItemSize());
+                    return appAtSlot(index);
+                }
+            }
+        }
+        return -1;
+    }
+
+    private boolean isFlick(MotionEvent up) {
+        if (mVelocity == null || !mSettings.getBoolean(Settings.KEY_FLICK_CANCEL)) {
+            return false;
+        }
+        mVelocity.addMovement(up);
+        mVelocity.computeCurrentVelocity(1000);
+        float speed = (float) Math.hypot(mVelocity.getXVelocity(), mVelocity.getYVelocity());
+        mVelocity.recycle();
+        mVelocity = null;
+        return speed > LensCalculator.convertDpToPixel(FLICK_DP_PER_S, getContext());
+    }
+
+    // Let go while the lens is open: freeze the selection and open the app right away (the window grows out of the
+    // magnified icon), while the lens closes underneath. Waiting for the close animation added 200 ms to every launch.
+    // In the cancel zone nothing is selected, so nothing opens.
+    private void releaseLens() {
+        mAnimationHiding = true; // stops the next frame from changing the selection before the animation starts
+        if (mCancelArmed) {
+            mSelectIndex = -1;
+            mRectToSelect = null;
+            if (mSettings.getBoolean(Settings.KEY_VIBRATE_APP_LAUNCH)) {
+                performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30
+                        ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.LONG_PRESS); // double: nothing opens
+            }
+        } else {
+            performLaunchVibration();
+            if (mSelectIndex >= 0) {
+                launchApp();
+                mLaunched = true;
+            }
+        }
+        startAnimation(new LensAnimation(false));
+    }
+
+    // Close the lens instantly without launching anything.
+    public void resetLens() {
+        mJoystickDriving = false;
+        mFingerDriving = false;
+        mCancelArmed = false;
+        mSuppressLaunch = true;
+        clearAnimation(); // fires onAnimationEnd synchronously for a running animation
+        mSuppressLaunch = false;
+        mLaunched = false;
+        notifyLensProgress(0f);
+        mMoving = false;
+        mAnimationHiding = false;
+        mAnimationMultiplier = 0.0f;
+        mSelectIndex = -1;
+        mTouchX = -Float.MAX_VALUE;
+        mTouchY = -Float.MAX_VALUE;
+        invalidate();
+    }
+
+    private void drawWorkspaceBackground(Canvas canvas) {
+        // the shading is there to lift icons off a photo; a solid light page does not need it (it turned the edges grey)
+        if (mPageColor == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            mWorkspaceBackgroundDrawable.setBounds(0, 0, getWidth(), getHeight());
+            mWorkspaceBackgroundDrawable.draw(canvas);
+        }
+    }
+
+    private void drawTouchSelection(Canvas canvas) {
+        canvas.drawCircle(mTouchX, mTouchY, getResources().getDimension(R.dimen.radius_touch_selection), mPaintTouchSelection);
+    }
+
+    // calculateGrid only changes with the area, the app count and the icon size: compute it once, not every frame
+    private Grid mGridCache;
+    private int mGridCacheW = -1, mGridCacheH = -1, mGridCacheCount = -1;
+    private float mGridCacheIcon = -1f;
+
+    private Grid cachedGrid(int gridW, int gridH, int itemCount) {
+        float iconSize = mSettings.getFloat(Settings.KEY_ICON_SIZE);
+        if (mGridCache == null || gridW != mGridCacheW || gridH != mGridCacheH || itemCount != mGridCacheCount
+                || iconSize != mGridCacheIcon) {
+            mGridCache = LensCalculator.calculateGrid(getContext(), gridW, gridH, itemCount);
+            mGridCacheW = gridW;
+            mGridCacheH = gridH;
+            mGridCacheCount = itemCount;
+            mGridCacheIcon = iconSize;
+        }
+        return mGridCache;
+    }
+
+    // A short last row (fewer apps than columns) slides left, to the centre, or right (Settings > Home > Last row)
+    private float lastRowShift(Grid g) {
+        int cols = g.getItemCountHorizontal();
+        int rows = g.getItemCountVertical();
+        if (cols <= 0 || rows <= 0) {
+            return 0f;
+        }
+        int inLast = g.getItemCount() - (rows - 1) * cols;
+        if (inLast <= 0 || inLast >= cols) {
+            return 0f;
+        }
+        int align = mSettings.getInt(Settings.KEY_LAST_ROW, Settings.DEFAULT_LAST_ROW);
+        float empty = (cols - inLast) * (g.getItemSize() + g.getSpacingHorizontal());
+        return align == 2 ? empty : align == 1 ? empty / 2f : 0f;
+    }
+
+    private void updateGridArea() {
+        float gridTop = mDrawType == DrawType.APPS ? Math.max(mInsets.top, mGridTop) : mInsets.top;
+        float gridBottom = mDrawType == DrawType.APPS ? Math.max(mInsets.bottom, mGridBottomReserve) : mInsets.bottom;
+        mGridArea.set(mInsets.left, gridTop, getWidth() - mInsets.right, getHeight() - gridBottom);
+    }
+
+    private void drawGrid(Canvas canvas, int itemCount) {
+        float gridTop = mDrawType == DrawType.APPS ? Math.max(mInsets.top, mGridTop) : mInsets.top;
+        float gridBottom = mDrawType == DrawType.APPS ? Math.max(mInsets.bottom, mGridBottomReserve) : mInsets.bottom;
+        Grid grid = gridFor(gridTop, gridBottom, itemCount);
+        final float tx = trayX();
+        final float ty = trayY();
+        // read once per frame, not once per icon
+        final float distortion = mSettings.getFloat(Settings.KEY_DISTORTION_FACTOR) * (mJoystickDriving ? JOYSTICK_ZOOM : 1f);
+        final float scale = mSettings.getFloat(Settings.KEY_SCALE_FACTOR);
+        mGridArea.set(mInsets.left, gridTop, getWidth() - mInsets.right, getHeight() - gridBottom);
+        mGridTopUsed = gridTop;
+        if (mDrawType == DrawType.APPS) {
+            updateSlotMap(grid);
+        }
+        mGridCellWidth = grid.getItemSize() + grid.getSpacingHorizontal();
+        final float lastRowShift = lastRowShift(grid);
+        final int lastRow = grid.getItemCountVertical() - 1;
+        mInsideRect = false;
+        // joystick: if the lens point is between icons, snap to the nearest one so letting go always opens what you see
+        int nearestIndex = -1;
+        RectF previousRect = null; // where the currently selected app is drawn this frame
+        float nearestDistance = Float.MAX_VALUE;
+        RectF nearestRect = null;
+        int selectIndex = -1;
+        mRectToSelect = null;
+
+        for (int yi = 0; yi < grid.getItemCountVertical(); yi++) {
+            float y = yi;
+            for (int xi = 0; xi < grid.getItemCountHorizontal(); xi++) {
+                float x = xi;
+
+                int currentItem = (int) (y * ((float) grid.getItemCountHorizontal()) + (x + 1.0f));
+                int currentIndex = appAtSlot(currentItem - 1); // thumb reach rearranges which app sits where
+
+                if (currentItem <= grid.getItemCount() || mDrawType == DrawType.CIRCLES) {
+                    RectF rect = new RectF();
+                    rect.left = mInsets.left + tx + (x + 1.0f) * grid.getSpacingHorizontal() + x * grid.getItemSize()
+                            + (yi == lastRow && mDrawType == DrawType.APPS ? lastRowShift : 0f);
+                    rect.top = gridTop + ty + (y + 1.0f) * grid.getSpacingVertical() + y * grid.getItemSize();
+                    rect.right = rect.left + grid.getItemSize();
+                    rect.bottom = rect.top + grid.getItemSize();
+
+                    float animationMultiplier;
+                    if (mDrawType == DrawType.APPS) {
+                        animationMultiplier = mAnimationMultiplier;
+                    } else {
+                        animationMultiplier = 1.0f;
+                    }
+
+                    if (mTouchX >= 0 && mTouchY >= 0) {
+                        float shiftedCenterX = LensCalculator.shiftPoint(mTouchX, rect.centerX(), getWidth(), animationMultiplier, distortion);
+                        float shiftedCenterY = LensCalculator.shiftPoint(mTouchY, rect.centerY(), getHeight(), animationMultiplier, distortion);
+                        float scaledCenterX = LensCalculator.scalePoint(mTouchX, rect.centerX(), rect.width(), getWidth(), animationMultiplier, distortion, scale);
+                        float scaledCenterY = LensCalculator.scalePoint(mTouchY, rect.centerY(), rect.height(), getHeight(), animationMultiplier, distortion, scale);
+                        float newSize = LensCalculator.calculateSquareScaledSize(scaledCenterX, shiftedCenterX, scaledCenterY, shiftedCenterY);
+
+                        if (distortion > 0.0f && scale > 0.0f) {
+                            rect = LensCalculator.calculateRect(shiftedCenterX, shiftedCenterY, newSize);
+                        } else if (distortion > 0.0f && scale == 0.0f) {
+                            rect = LensCalculator.calculateRect(shiftedCenterX, shiftedCenterY, rect.width());
+                        }
+
+                        if (currentIndex == mSelectIndex) {
+                            previousRect = rect;
+                        }
+                        if (LensCalculator.isInsideRect(mTouchX, mTouchY, rect)) {
+                            mInsideRect = true;
+                            selectIndex = currentIndex;
+                            mRectToSelect = rect;
+                        } else if (mJoystickDriving && currentItem <= grid.getItemCount()) {
+                            float distance = (float) LensCalculator.calculateDistance(mTouchX, rect.centerX(), mTouchY, rect.centerY());
+                            if (distance < nearestDistance) {
+                                nearestDistance = distance;
+                                nearestIndex = currentIndex;
+                                nearestRect = rect;
+                            }
+                        }
+                    }
+
+                    if (mDrawType == DrawType.APPS) {
+                        drawAppIcon(canvas, rect, currentIndex);
+                    } else if (mDrawType == DrawType.CIRCLES) {
+                        drawCircle(canvas, rect);
+                    }
+                }
+            }
+        }
+
+        if (mMoving && !mAnimationHiding && mSelectIndex >= 0 && selectIndex != mSelectIndex && previousRect != null
+                && !(mTouchY < cancelLine())) { // never hold on to an app while the finger is in the cancel zone
+            // hysteresis: stay on the current app until the finger is clearly past its edge (no flicker)
+            RectF sticky = new RectF(previousRect);
+            float pad = previousRect.width() * 0.18f;
+            sticky.inset(-pad, -pad);
+            if (sticky.contains(mTouchX, mTouchY)) {
+                selectIndex = mSelectIndex;
+                mRectToSelect = previousRect;
+                mInsideRect = true;
+            }
+        }
+
+        boolean cancel = mDrawType == DrawType.APPS && mMoving && !mGridArea.isEmpty() && mTouchY < cancelLine()
+                && selectIndex < 0;
+        if (cancel) {
+            if (!mCancelArmed && mSettings.getBoolean(Settings.KEY_VIBRATE_APP_HOVER)) {
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); // entered the cancel zone
+            }
+            selectIndex = -1;
+            nearestIndex = -1;
+            mInsideRect = false;
+            mRectToSelect = null;
+        }
+        if (!mAnimationHiding) {
+            mCancelArmed = cancel;
+        }
+
+        if (selectIndex < 0 && nearestIndex >= 0) {
+            mInsideRect = true;
+            selectIndex = nearestIndex;
+            mRectToSelect = nearestRect;
+        }
+
+        if (selectIndex >= 0) {
+            if (selectIndex != mSelectIndex) {
+                mMustVibrate = true;
+            } else {
+                mMustVibrate = false;
+            }
+        } else {
+            mMustVibrate = false;
+        }
+
+        if (!mAnimationHiding) {
+            mSelectIndex = selectIndex;
+        }
+
+        if (mDrawType == DrawType.APPS) {
+            performHoverVibration();
+        }
+
+    }
+
+    // App name, cancel pill, travelling dot and crosshair: drawn after the tray clip is lifted, so never cut by it
+    private void drawOverlays(Canvas canvas) {
+        if (mRectToSelect != null && mDrawType == DrawType.APPS && mApps != null && mSelectIndex >= 0) {
+            drawAppName(canvas, mRectToSelect);
+        }
+        if (mCancelArmed && mDrawType == DrawType.APPS) {
+            drawCancelPill(canvas);
+        }
+        if (mTravellingDot && mJoystickDriving && mDrawType == DrawType.APPS && mTouchX >= 0 && mTouchY >= 0) {
+            float a = mAnimationMultiplier; // fades in and out with the lens
+            mPaintTravelDot.setAlpha((int) (255 * a));
+            mPaintTravelRing.setAlpha((int) (110 * a));
+            canvas.drawCircle(mTouchX, mTouchY, LensCalculator.convertDpToPixel(6f, getContext()), mPaintTravelDot);
+            canvas.drawCircle(mTouchX, mTouchY, LensCalculator.convertDpToPixel(14f, getContext()), mPaintTravelRing);
+        }
+        if (mJoystickDriving && mDrawType == DrawType.APPS && mTouchX >= 0 && mTouchY >= 0) {
+            drawCrosshair(canvas, mSettings.getInt(Settings.KEY_CROSSHAIR, Settings.DEFAULT_CROSSHAIR));
+        }
+    }
+
+    // 0 open cross, 1 open cross with a dot, 2 full cross, 3 off. Fades in and out with the lens.
+    private void drawCrosshair(Canvas canvas, int style) {
+        if (style == 3) {
+            return;
+        }
+        float d = getResources().getDisplayMetrics().density;
+        float arm = 15f * d;
+        float gap = style == 2 ? 0f : 5.5f * d;
+        float x = mTouchX, y = mTouchY;
+        mPaintCross.setStyle(Paint.Style.STROKE);
+        mPaintCross.setStrokeWidth(1.6f * d);
+        mPaintCross.setStrokeCap(Paint.Cap.BUTT);
+        mPaintCross.setAlpha((int) (CROSS_ALPHA * mAnimationMultiplier));
+        if (style == 2) {
+            canvas.drawLine(x - arm, y, x + arm, y, mPaintCross);
+            canvas.drawLine(x, y - arm, x, y + arm, mPaintCross);
+            return;
+        }
+        canvas.drawLine(x - arm, y, x - gap, y, mPaintCross);
+        canvas.drawLine(x + gap, y, x + arm, y, mPaintCross);
+        canvas.drawLine(x, y - arm, x, y - gap, mPaintCross);
+        canvas.drawLine(x, y + gap, x, y + arm, mPaintCross);
+        if (style == 1) {
+            mPaintCross.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(x, y, 2.4f * d, mPaintCross);
+        }
+    }
+
+    private final Rect mIconSrc = new Rect();
+
+    // Focus hours: apps to draw faint right now (null = none), and one redraw when the hours start or end
+    private java.util.Set<String> mFocusFaded = null;
+    private long mFocusWakeAt = 0L;
+    private static final int FOCUS_ALPHA = 51; // about 20%
+    private final Runnable mFocusRedraw = new Runnable() {
+        @Override
+        public void run() {
+            mFocusWakeAt = 0L;
+            invalidate();
+        }
+    };
+
+    private void scheduleFocusRedraw() {
+        long wait = nickrout.lenslauncher.util.FocusHours.msToNextChange(mSettings);
+        if (wait < 0) {
+            if (mFocusWakeAt != 0L) {
+                removeCallbacks(mFocusRedraw);
+                mFocusWakeAt = 0L;
+            }
+            return;
+        }
+        long at = System.currentTimeMillis() + wait;
+        if (Math.abs(at - mFocusWakeAt) > 2000L) { // only when the target moved, not every frame
+            removeCallbacks(mFocusRedraw);
+            postDelayed(mFocusRedraw, wait);
+            mFocusWakeAt = at;
+        }
+    }
+
+    private void drawAppIcon(Canvas canvas, RectF rect, int index) {
+        if (index < mAppIcons.size()) {
+            Bitmap appIcon = mAppIcons.get(index);
+            mIconSrc.set(0, 0, appIcon.getWidth(), appIcon.getHeight());
+            if (mFocusFaded != null && mFocusFaded.contains(mApps.get(index).getPackageName().toString())) {
+                // focus hours: just a faint icon, no ring, name, dot or tag
+                mPaintIcons.setAlpha(FOCUS_ALPHA);
+                canvas.drawBitmap(appIcon, mIconSrc, rect, mPaintIcons);
+                mPaintIcons.setAlpha(255);
+                return;
+            }
+            canvas.drawBitmap(appIcon, mIconSrc, rect, mPaintIcons);
+            drawUsageHalo(canvas, rect, index);
+            drawGridName(canvas, rect, index);
+            drawNotificationDot(canvas, rect, index);
+
+            /**
+             * Check if the app was installed Settings.SHOW_NEW_APP_TAG_DURATION ago, and if it has been opened since.
+             * If not, drawNewAppTag()
+             */
+            if (mApps.get(index).getInstallDate() >= (System.currentTimeMillis() - Settings.SHOW_NEW_APP_TAG_DURATION)
+                    && !getContext().getPackageName().equals(mApps.get(index).getPackageName().toString()) // never Pollex itself
+                    && AppPersistent.getAppOpenCount(
+                    mApps.get(index).getPackageName().toString(), mApps.get(index).getName().toString()) == 0) {
+                drawNewAppTag(canvas, rect);
+            }
+        }
+    }
+
+    // Feedback for the cancel zone: what letting go will do.
+    private void drawCancelPill(Canvas canvas) {
+        String text = getResources().getString(R.string.lens_release_to_cancel);
+        float padX = LensCalculator.convertDpToPixel(16f, getContext());
+        float h = LensCalculator.convertDpToPixel(36f, getContext());
+        float w = mPaintCancelText.measureText(text) + 2 * padX;
+        float cx = mGridArea.centerX();
+        float cy = Math.max(mInsets.top + h, mGridArea.top - cancelReach() / 2f);
+        RectF pill = new RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+        mPaintCancelPill.setAlpha((int) (255 * mAnimationMultiplier));
+        mPaintCancelText.setAlpha((int) (255 * mAnimationMultiplier));
+        canvas.drawRoundRect(pill, h / 2f, h / 2f, mPaintCancelPill);
+        canvas.drawText(text, cx, cy - (mPaintCancelText.descent() + mPaintCancelText.ascent()) / 2f, mPaintCancelText);
+    }
+
+    // Small terracotta dot on apps with notifications waiting (Settings > Notification dots)
+    private void drawNotificationDot(Canvas canvas, RectF rect, int index) {
+        if (!NotificationDots.has(mApps.get(index).getPackageName().toString())) {
+            return;
+        }
+        String accent = mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR);
+        if (mPaintNotifDot == null || !accent.equals(mDotAccent)) {
+            mDotAccent = accent;
+            mPaintNotifDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+            mPaintNotifDot.setColor(Color.parseColor(accent));
+            mPaintNotifRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+            mPaintNotifRing.setColor(Color.rgb(13, 13, 15));
+        }
+        float r = Math.max(LensCalculator.convertDpToPixel(3f, getContext()), rect.width() * 0.12f);
+        float cx = rect.right - r * 0.6f;
+        float cy = rect.top + r * 0.6f;
+        canvas.drawCircle(cx, cy, r + LensCalculator.convertDpToPixel(1.5f, getContext()), mPaintNotifRing);
+        canvas.drawCircle(cx, cy, r, mPaintNotifDot);
+    }
+
+    // Optional small name under each icon (Settings > App names on grid). Only at rest, so zooming stays clean.
+    private void drawGridName(Canvas canvas, RectF rect, int index) {
+        if (!mAppNamesEnabled || mAnimationMultiplier > 0.02f) {
+            return;
+        }
+        CharSequence label = android.text.TextUtils.ellipsize(mApps.get(index).getLabel(), mPaintGridName,
+                Math.max(1f, mGridCellWidth - LensCalculator.convertDpToPixel(4f, getContext())),
+                android.text.TextUtils.TruncateAt.END);
+        canvas.drawText(label, 0, label.length(), rect.centerX(),
+                rect.bottom + LensCalculator.convertDpToPixel(11f, getContext()), mPaintGridName);
+    }
+
+    // White ring around apps used a lot in the last 14 days; brighter = more opens.
+    private void drawUsageHalo(Canvas canvas, RectF rect, int index) {
+        if (!mUsageRingsEnabled || index >= mIdentifiers.length) {
+            return;
+        }
+        float intensity = mHaloFromSystem
+                ? nickrout.lenslauncher.util.SystemUsage.intensity(mApps.get(index).getPackageName().toString())
+                : UsageTracker.haloIntensity(mIdentifiers[index]);
+        if (intensity <= 0f) {
+            return;
+        }
+        float alpha = 0.3f + 0.7f * intensity;
+        float r = rect.width() / 2f;
+        float cx = rect.centerX();
+        float cy = rect.centerY();
+        boolean gap = mHaloStyle == 0 || mHaloStyle == 1;
+        boolean glow = mHaloStyle == 0 || mHaloStyle == 2;
+        float radius = mHaloStyle == 3 ? r + r * 0.28f : r + r * 0.30f;
+        if (mHaloStyle == 3) {
+            radius = r + rect.width() * 0.14f; // the original ring
+        }
+        if (gap) {
+            float gapW = r * 0.22f;
+            mPaintHaloGap.setStrokeWidth(gapW + 1f);
+            canvas.drawCircle(cx, cy, r + gapW / 2f + 0.5f, mPaintHaloGap);
+        }
+        if (glow) {
+            // every magnified icon has its own radius: quantise the blur to 2px steps and reuse the filters,
+            // instead of building a new one for nearly every halo every frame
+            int step = Math.max(1, Math.round(r * 0.08f));
+            android.graphics.MaskFilter f = mHaloBlurs.get(step);
+            if (f == null) {
+                f = new android.graphics.BlurMaskFilter(step * 2f, android.graphics.BlurMaskFilter.Blur.NORMAL);
+                mHaloBlurs.put(step, f);
+            }
+            if (mHaloGlowBlur != step) {
+                mPaintHaloGlow.setMaskFilter(f);
+                mHaloGlowBlur = step;
+            }
+            mPaintHaloGlow.setAlpha((int) (230f * alpha));
+            canvas.drawCircle(cx, cy, radius, mPaintHaloGlow);
+        }
+        mPaintHalo.setAlpha((int) (255f * alpha));
+        canvas.drawCircle(cx, cy, radius, mPaintHalo);
+    }
+
+    private void drawCircle(Canvas canvas, RectF rect) {
+        canvas.drawCircle(rect.centerX(), rect.centerY(), rect.width() / 2.0f, mPaintCircles);
+    }
+
+    private void drawAppName(Canvas canvas, RectF rect) {
+        if (mSettings.getBoolean(Settings.KEY_SHOW_NAME_APP_HOVER) && mMoving) {
+            canvas.drawText((String) mApps.get(mSelectIndex).getLabel(),
+                    rect.centerX(),
+                    rect.top - getResources().getDimension(R.dimen.margin_lens_text),
+                    mPaintText);
+        }
+    }
+
+    private void drawNewAppTag(Canvas canvas, RectF rect) {
+        if (mSettings.getBoolean(Settings.KEY_SHOW_NEW_APP_TAG)) {
+            canvas.drawCircle(rect.centerX(),
+                    rect.bottom + getResources().getDimension(R.dimen.margin_new_app_tag),
+                    getResources().getDimension(R.dimen.radius_new_app_tag),
+                    mPaintNewAppTag);
+        }
+    }
+
+    private void performHoverVibration() {
+        if (mInsideRect) {
+            if (mMustVibrate) {
+                if (mSettings.getBoolean(Settings.KEY_VIBRATE_APP_HOVER) && !mAnimationHiding) {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); // light: the target changed
+                }
+                mMustVibrate = false;
+            }
+        } else {
+            mMustVibrate = true;
+        }
+    }
+
+    private void performLaunchVibration() {
+        if (mInsideRect) {
+            if (mSettings.getBoolean(Settings.KEY_VIBRATE_APP_LAUNCH)) {
+                performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30
+                        ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY); // firm: it opens
+            }
+        }
+    }
+
+    private void launchApp() {
+        if (mPackageManager != null && mApps != null && mSelectIndex >= 0 && mSelectIndex < mApps.size()) {
+            AppUtil.launchComponent(
+                    getContext(),
+                    (String) mApps.get(mSelectIndex).getPackageName(),
+                    (String) mApps.get(mSelectIndex).getName(),
+                    this,
+                    mRectToSelect == null ? null :
+                            new Rect((int) mRectToSelect.left, (int) mRectToSelect.top,
+                                    (int) mRectToSelect.right, (int) mRectToSelect.bottom));
+        }
+    }
+
+    private class LensAnimation extends Animation {
+
+        private boolean mShow;
+
+        public LensAnimation(boolean show) {
+            mShow = show;
+            setInterpolator(show ? SPRING : new android.view.animation.AccelerateInterpolator(1.2f));
+            setDuration(mReducedMotion
+                    ? Math.min(80, mSettings.getLong(Settings.KEY_ANIMATION_TIME)) : mSettings.getLong(Settings.KEY_ANIMATION_TIME));
+            setAnimationListener(new AnimationListener() {
+                @Override
+                public void onAnimationStart(Animation animation) {
+                    if (!mShow) {
+                        mAnimationHiding = true;
+                        mPaintText.clearShadowLayer();
+                    } else {
+                        mAnimationHiding = false;
+                    }
+                }
+
+                @Override
+                public void onAnimationEnd(Animation animation) {
+                    if (!mShow) {
+                        if (!mSuppressLaunch && !mLaunched) {
+                            launchApp();
+                        }
+                        mLaunched = false;
+                        mTouchX = -Float.MAX_VALUE;
+                        mTouchY = -Float.MAX_VALUE;
+                        mAnimationHiding = false;
+                        mJoystickDriving = false;
+                        mCancelArmed = false;
+                    } else {
+                        mPaintText.setShadowLayer(
+                                getResources().getDimension(R.dimen.shadow_text),
+                                getResources().getDimension(R.dimen.shadow_text),
+                                getResources().getDimension(R.dimen.shadow_text),
+                                ContextCompat.getColor(getContext(), R.color.colorShadow));
+                    }
+                }
+
+                @Override
+                public void onAnimationRepeat(Animation animation) {
+                }
+            });
+        }
+
+        @Override
+        protected void applyTransformation(float interpolatedTime, Transformation t) {
+            super.applyTransformation(interpolatedTime, t);
+            if (mShow) {
+                mAnimationMultiplier = interpolatedTime;
+                notifyLensProgress(interpolatedTime);
+                mPaintTouchSelection.setColor(Color.parseColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR)));
+                mPaintTouchSelection.setAlpha((int) (255.0f * interpolatedTime));
+                mPaintText.setAlpha((int) (255.0f * interpolatedTime));
+            } else {
+                mAnimationMultiplier = 1.0f - interpolatedTime;
+                notifyLensProgress(1.0f - interpolatedTime);
+                mPaintTouchSelection.setColor(Color.parseColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR)));
+                mPaintTouchSelection.setAlpha((int) (255.0f * (1.0f - interpolatedTime)));
+                mPaintText.setAlpha((int) (255.0f * (1.0f - interpolatedTime)));
+            }
+            postInvalidate();
+        }
+    }
+}

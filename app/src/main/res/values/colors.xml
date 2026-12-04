@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- App Colors -->
+    <!-- Pollex palette (light variant): warm off-white page, graphite ink, terracotta accent -->
+    <color name="colorPrimary">#F3EFE7</color>
+    <color name="colorPrimaryDark">#F3EFE7</color>
+    <color name="colorAccent">#24221F</color>
+    <color name="brandAccent">#E0643A</color>
+    <color name="settingsBg">#FFF3EFE7</color>
+    <color name="settingsCard">#FFFFFFFF</color>
+    <color name="toolbarInk">#FF24221F</color>
+    <color name="settingsSegTrack">#FFE6E1D8</color>
+    <color name="settingsSegPill">#FFFFFFFF</color>
+
+    <!-- View Colors -->
+    <color name="colorBlack">#000000</color>
+    <color name="colorWhite">#FFFFFF</color>
+    <color name="colorTransparent">#00FFFFFF</color>
+    <color name="colorDivider">#1F24221F</color>
+    <color name="colorValue">@color/colorBlack</color>
+    <color name="colorShadow">#80000000</color>
+    <color name="colorCircles">@color/colorBlack</color>
+    <color name="colorAppTint">@color/colorBlack</color>
+
+    <!-- Panels (Pollex): graphite, one ink colour -->
+    <!-- panels (app list, widgets): light here, graphite in values-night; they follow Settings > Night mode -->
+    <color name="panelBg">#FFF5F3EF</color>
+    <color name="panelCard">#FFFFFFFF</color>
+    <color name="panelInk">#FF1D1D1F</color>
+    <color name="panelMute">#FF6E6E73</color>
+    <color name="panelRipple">#1F1D1D1F</color>
+    <!-- Home clock (Pollex): off-white ink, warm grey date -->
+    <color name="homeClockInk">#FFF5F5F7</color>
+    <color name="homeClockDate">#FFC9C4BC</color>
+</resources>

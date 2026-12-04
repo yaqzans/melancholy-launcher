@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Melancholy Launcher icon: a cat at the window, waiting while it rains (docs/mockups/icons-16.png, option 6) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF3D4756" android:pathData="M37.44,29.52 L70.56,29.52 Q72.72,29.52 72.72,31.68 L72.72,69.12 Q72.72,71.28 70.56,71.28 L37.44,71.28 Q35.28,71.28 35.28,69.12 L35.28,31.68 Q35.28,29.52 37.44,29.52 Z"/>
+    <path android:strokeColor="#E0F4F1EA" android:strokeWidth="1.15" android:strokeLineCap="round" android:pathData="M39.6,33.12 L38.16,39.6 M46.08,36.72 L44.64,43.2 M52.56,32.4 L51.12,38.88 M59.04,36.0 L57.6,42.48 M65.52,32.4 L64.08,38.88 M69.12,39.6 L67.68,46.08 M42.48,42.48 L41.04,48.96 M49.68,44.64 L48.24,51.12 M56.16,41.04 L54.72,47.52 M62.64,45.36 L61.2,51.84 M39.6,51.84 L38.16,58.32 M46.8,54.0 L45.36,60.48 M66.96,51.12 L65.52,57.6 M41.76,61.2 L40.32,67.68 M68.4,60.48 L66.96,66.96 M53.28,48.96 L51.84,55.44"/>
+    <path android:fillColor="#FF26262A" android:pathData="M33.12,71.28 L74.88,71.28 Q75.6,71.28 75.6,72.0 L75.6,73.44 Q75.6,74.16 74.88,74.16 L33.12,74.16 Q32.4,74.16 32.4,73.44 L32.4,72.0 Q32.4,71.28 33.12,71.28 Z"/>
+    <path android:fillColor="#FF26262A" android:pathData="M 49.68 71.28 C 48.24 65.52 49.68 59.76 52.56 58.32 L 51.84 54.0 L 54.72 56.88 L 56.88 56.88 L 59.04 54.0 L 58.32 58.32 C 61.2 59.76 61.92 65.52 59.76 71.28 Z"/>
+    <path android:strokeColor="#FF26262A" android:strokeWidth="1.6" android:strokeLineCap="round" android:pathData="M 59.76 69.84 C 65.52 69.84 66.96 65.52 64.08 62.64"/>
+</vector>

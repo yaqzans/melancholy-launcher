@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- soft scrims so the status bar and the bottom controls read on any wallpaper (colour set in code) -->
+    <View
+        android:id="@+id/scrim_top"
+        android:layout_width="match_parent"
+        android:layout_height="140dp"
+        android:layout_gravity="top"
+        android:importantForAccessibility="no"/>
+
+    <View
+        android:id="@+id/scrim_bottom"
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:layout_gravity="bottom"
+        android:importantForAccessibility="no"/>
+
+    <nickrout.lenslauncher.ui.LensView
+        android:id="@+id/lens_view_apps"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:hapticFeedbackEnabled="true"
+        android:visibility="invisible"/>
+
+    <!-- Clock (roadmap step 6). Tap = alarms. Fades out while the lens is open. -->
+    <LinearLayout
+        android:id="@+id/clock_home"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="@dimen/home_clock_margin_top"
+        android:background="?android:attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="6dp"
+        android:contentDescription="@string/home_clock_description">
+
+        <TextClock
+            android:id="@+id/clock_home_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:format12Hour="h:mm"
+            android:format24Hour="H:mm"
+            android:fontFamily="sans-serif-thin"
+            android:includeFontPadding="false"
+            android:letterSpacing="-0.02"
+            android:shadowColor="#66000000"
+            android:shadowRadius="8"
+            android:textColor="@color/homeClockInk"
+            android:textSize="@dimen/home_clock_time_size"/>
+
+        <!-- date, next alarm / battery, second zone: under the time (classic) or beside it (editorial) -->
+        <LinearLayout
+            android:id="@+id/clock_home_meta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+        <!-- the date, and the weather after it when Settings > Home > Weather is "On the date line" -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+        <TextClock
+            android:id="@+id/clock_home_date"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:format12Hour="EEEE, d MMMM"
+            android:format24Hour="EEEE, d MMMM"
+            android:fontFamily="sans-serif"
+            android:shadowColor="#66000000"
+            android:shadowRadius="6"
+            android:textColor="@color/homeClockDate"
+            android:textSize="14sp"/>
+
+        <TextView
+            android:id="@+id/clock_home_weather"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif"
+            android:shadowColor="#66000000"
+            android:shadowRadius="6"
+            android:textColor="@color/homeClockDate"
+            android:textSize="14sp"
+            android:visibility="gone"/>
+        </LinearLayout>
+
+        <!-- optional line under the date: next alarm or battery (text), or a second time zone (clock) -->
+        <TextView
+            android:id="@+id/clock_home_extra"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif"
+            android:shadowColor="#66000000"
+            android:shadowRadius="6"
+            android:textColor="@color/homeClockDate"
+            android:textSize="13sp"
+            android:visibility="gone"/>
+
+        <!-- weather on its own line: now, high and low, next rain -->
+        <TextView
+            android:id="@+id/clock_home_weather_line"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif"
+            android:shadowColor="#66000000"
+            android:shadowRadius="6"
+            android:textColor="@color/homeClockDate"
+            android:textSize="13sp"
+            android:visibility="gone"/>
+
+        <TextClock
+            android:id="@+id/clock_home_zone"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif"
+            android:shadowColor="#66000000"
+            android:shadowRadius="6"
+            android:textColor="@color/homeClockDate"
+            android:textSize="13sp"
+            android:visibility="gone"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- editorial style: a hairline under the header -->
+    <View
+        android:id="@+id/clock_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_gravity="top"
+        android:layout_marginStart="26dp"
+        android:layout_marginEnd="26dp"
+        android:visibility="gone"/>
+
+    <!-- focus row style: four favourite apps just above the bottom line -->
+    <LinearLayout
+        android:id="@+id/focus_row"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:visibility="gone"/>
+
+    <!-- Gesture pad (roadmap step 9): next to the joystick. Margins set in code (left-hand mode swaps sides). -->
+    <nickrout.lenslauncher.ui.GesturePadView
+        android:id="@+id/pad_home"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/home_joystick_size"
+        android:layout_gravity="bottom|start"
+        android:layout_marginBottom="@dimen/home_joystick_margin_bottom"
+        android:contentDescription="@string/setting_gesture_pad"/>
+
+    <!-- What the current swipe will do. Shown only while swiping. -->
+    <TextView
+        android:id="@+id/pad_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:background="@drawable/pad_label_bg"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:textColor="#FF111111"
+        android:textSize="14sp"
+        android:visibility="invisible"/>
+
+    <!-- Joystick (roadmap step 8): bottom-right, always visible. -->
+    <nickrout.lenslauncher.ui.JoystickView
+        android:id="@+id/joystick_home"
+        android:layout_width="@dimen/home_joystick_size"
+        android:layout_height="@dimen/home_joystick_size"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="@dimen/home_joystick_margin"
+        android:layout_marginBottom="@dimen/home_joystick_margin_bottom"/>
+
+    <nickrout.lenslauncher.ui.BreathingDotView
+        android:id="@+id/progress_home"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_gravity="center"/>
+
+</FrameLayout>

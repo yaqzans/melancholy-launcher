@@ -1,0 +1,109 @@
+<p align="center"><img src="screenshots/icon.png" width="112" alt="Melancholy Launcher icon: a cat at a rainy window"></p>
+
+<h1 align="center">Melancholy Launcher</h1>
+
+<p align="center">A quiet Android home screen made for one thumb.<br>
+Every app on one screen, a magnifier to pick them, and nothing you did not ask for.</p>
+
+<p align="center">
+<img src="screenshots/magnifier.png" width="240" alt="The magnifier">
+<img src="screenshots/bottom-bar-settings.png" width="240" alt="Bottom bar settings">
+<img src="screenshots/picker-home-style.png" width="240" alt="Home style picker with a picture of each style">
+</p>
+
+## What it is
+
+Most home screens are pages of icons you swipe through. Melancholy Launcher puts **every app on one screen** and lets
+you find one with a **magnifier**: slide your thumb over the grid and the apps under it grow, lift to open. A
+**joystick** in the corner steers that magnifier, so one thumb reaches the far top of a big phone. A thin **gesture
+line** at the bottom opens everything else.
+
+It is calm on purpose: no ads, no accounts, no tracking, dark by default, and every feature can be switched off.
+
+## What it does
+
+**The grid and the magnifier**
+- Every app on one screen. Slide to magnify, lift to open. Slide up onto the clock, or flick, to cancel.
+- Choose how big the icons are and how strong the magnifier is, with a live preview.
+- The last row can sit left, centred or right.
+
+**One-thumb controls**
+- Joystick in the corner, with pointer acceleration (slow is precise, fast travels far) and a crosshair that shows
+  exactly where you are. Several looks, three speeds, and an optional magnetic cursor.
+- Gesture line: swipe left for the app list, right for widgets, down for notifications, up past the line to lock.
+- Split bar or separate controls, left-handed mode, each part on or off.
+
+**Home**
+- Four styles: Classic, Tray, Editorial and Focus row (four favourites above the bar).
+- Clock: tap the time for alarms, the date for your calendar, hold it for settings.
+- Under the date: your next event, next alarm, battery or a second time zone, and the weather beside it.
+- Soft usage rings around the apps you use most, notification dots, a dot on new apps.
+- Focus hours: chosen apps fade out during the hours you set. They still open; it is a nudge, not a lock.
+- Light or dark, an accent colour, original or monochrome icons.
+
+**App list**
+- Search that forgives typos, and can open the only match by itself.
+- New apps (installed in the last day), recent apps and pinned apps on top, then A to Z with a letter strip.
+- Hold any app: its shortcuts, pin, hide from home, app info, uninstall.
+
+**Widgets panel**
+- Today: your screen time today, your week, and the three apps that used most of it.
+- Calendar: this month, a dot on busy days, and the events of the day you tap.
+- Any app's widget, added with the + at the top. Hold a card or widget to resize, move or remove it.
+
+**Settings**
+- Search finds any setting by name and jumps to it.
+- Every look (joystick, pad, crosshair, home style) shows a picture of each choice.
+- Back up and restore. A short first-run tour, which you can see again from Settings.
+
+<p align="center">
+<img src="screenshots/settings-search.png" width="240" alt="Settings search">
+<img src="screenshots/picker-joystick.png" width="240" alt="Joystick look picker">
+<img src="screenshots/picker-crosshair.png" width="240" alt="Crosshair picker">
+</p>
+
+## Privacy and permissions
+
+Nothing is collected and nothing is sent anywhere, with one exception: if you turn on the weather, your **rough**
+location (rounded to about 1 km) is sent to [Open-Meteo](https://open-meteo.com), a free weather service with no
+account. Each permission is optional and only asked for when you switch on the feature that needs it:
+
+| Permission | Used for |
+|---|---|
+| Usage access | Usage rings from your phone's screen time, and the Today card |
+| Notification access | Dots on apps with notifications waiting. Nothing is read aloud or stored |
+| Accessibility | Lets the gesture line lock the phone and open notifications. It reads nothing on screen |
+| Calendar | Your next event under the date, and the calendar card |
+| Rough location | The weather beside the date |
+| Query all packages | Every launcher needs it to list your apps |
+
+## Designed by a person
+
+Every design decision in Melancholy Launcher was made by its author, [yaqzans](https://github.com/yaqzans): the
+one-thumb layout, the joystick and its crosshair, the split bottom bar, the four home styles, the quiet colours, the
+tour, and the icon, a cat at a rainy window, chosen after five rounds of mockups. The sketches and the rounds that
+were thrown away are in [docs/mockups](docs/mockups), for anyone curious how it got here.
+
+## Build it yourself
+
+Android SDK (platform 36, build-tools 36.0.0) and JDK 17. Put `sdk.dir=<path to your sdk>` in `local.properties`,
+then:
+
+```
+gradlew assembleDebug
+```
+
+The APK lands in `app/build/outputs/apk/debug/`. Application ID `com.yaqzans.melancholy`.
+
+## Credits
+
+Melancholy Launcher started as a fork of **[Lens Launcher](https://github.com/ricknout/lens-launcher)** by
+[Nick Rout](https://github.com/ricknout), with contributions from Rish Bhardwaj and others. Lens Launcher is no longer
+maintained, but its magnifier grid is the heart of this app, and none of this would exist without it. Thank you.
+
+The magnifier follows the *Graphical Fisheye Views* method by Manojit Sarkar and Marc H. Brown (1993). Weather by
+[Open-Meteo](https://open-meteo.com).
+
+## License
+
+Apache License 2.0, the same as Lens Launcher. See [LICENSE.md](LICENSE.md).

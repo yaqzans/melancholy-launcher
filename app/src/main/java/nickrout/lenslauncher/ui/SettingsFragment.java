@@ -1,0 +1,1054 @@
+package nickrout.lenslauncher.ui;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+import androidx.appcompat.widget.SwitchCompat;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.CompoundButton;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import butterknife.BindView;
+import butterknife.ButterKnife;
+import butterknife.OnClick;
+import nickrout.lenslauncher.R;
+import nickrout.lenslauncher.util.LauncherUtil;
+import nickrout.lenslauncher.util.NightModeUtil;
+import nickrout.lenslauncher.util.Settings;
+
+/**
+ * Created by nicholasrout on 2016/06/08.
+ */
+public class SettingsFragment extends Fragment implements SettingsActivity.SettingsInterface {
+
+    private static final String TAG = "SettingsFragment";
+
+    @OnClick(R.id.layout_home_launcher)
+    public void onHomeLauncherClick() {
+        showHomeLauncherChooser();
+    }
+
+    @BindView(R.id.text_view_selected_home_launcher)
+    TextView mHomeLauncherTextView;
+
+    @OnClick(R.id.layout_icon_pack)
+    public void onIconPackClick() {
+        showIconPackDialog();
+    }
+
+    @BindView(R.id.text_view_selected_icon_pack)
+    TextView mIconPackTextView;
+
+    @OnClick(R.id.layout_night_mode)
+    public void onNightModeClick() {
+        showNightModeChooser();
+    }
+
+    @BindView(R.id.text_view_selected_night_mode)
+    TextView mNightModeTextView;
+
+    @OnClick(R.id.layout_background)
+    public void onBackgroundClick() {
+        showBackgroundDialog();
+    }
+
+    @BindView(R.id.text_view_selected_background)
+    TextView mBackgroundTextView;
+
+    @BindView(R.id.image_view_selected_background_color)
+    ImageView mBackgroundColorImageView;
+
+    @OnClick(R.id.layout_highlight_color)
+    public void onHighlightColorClick() {
+        showHighlightColorDialog();
+    }
+
+    @BindView(R.id.text_view_selected_highlight_color)
+    TextView mHighlightColorTextView;
+
+    @BindView(R.id.image_view_selected_highlight_color)
+    ImageView mHighlightColorImageView;
+
+    @BindView(R.id.switch_vibrate_app_hover)
+    SwitchCompat mVibrateAppHover;
+
+    @BindView(R.id.switch_vibrate_app_launch)
+    SwitchCompat mVibrateAppLaunch;
+
+    @BindView(R.id.switch_show_name_app_hover)
+    SwitchCompat mShowNameAppHover;
+
+    @BindView(R.id.switch_show_new_app_tag)
+    SwitchCompat mShowNewAppTag;
+
+    @BindView(R.id.switch_app_names)
+    SwitchCompat mAppNames;
+
+    @BindView(R.id.switch_show_clock)
+    SwitchCompat mShowClock;
+
+    @BindView(R.id.switch_left_handed)
+    SwitchCompat mLeftHanded;
+
+    @BindView(R.id.switch_gesture_pad)
+    SwitchCompat mGesturePad;
+
+    @BindView(R.id.switch_pad_haptics)
+    SwitchCompat mPadHaptics;
+
+    @BindView(R.id.text_view_tour_again)
+    TextView mTourAgain;
+
+    @BindView(R.id.switch_notification_dots)
+    SwitchCompat mNotificationDots;
+
+    @BindView(R.id.switch_flick_cancel)
+    SwitchCompat mFlickCancel;
+
+    @BindView(R.id.switch_search_bottom)
+    SwitchCompat mSearchBottom;
+
+    @BindView(R.id.switch_auto_open)
+    SwitchCompat mAutoOpen;
+
+    @BindView(R.id.switch_today_card)
+    SwitchCompat mTodayCard;
+    @BindView(R.id.switch_calendar_card)
+    SwitchCompat mCalendarCard;
+
+    @BindView(R.id.switch_recents)
+    SwitchCompat mRecents;
+
+    @BindView(R.id.switch_new_apps)
+    SwitchCompat mNewApps;
+
+    @BindView(R.id.text_view_clear_usage)
+    TextView mClearUsage;
+
+    @BindView(R.id.text_view_backup)
+    TextView mBackup;
+
+    @BindView(R.id.text_view_restore)
+    TextView mRestore;
+
+    private final androidx.activity.result.ActivityResultLauncher<String> mCreateBackup =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+                    new androidx.activity.result.ActivityResultCallback<android.net.Uri>() {
+                        @Override
+                        public void onActivityResult(android.net.Uri uri) {
+                            if (uri == null) {
+                                return;
+                            }
+                            try {
+                                nickrout.lenslauncher.util.PollexBackup.export(requireContext(), uri);
+                                toast(R.string.backup_done);
+                            } catch (Exception e) {
+                                e.printStackTrace();
+                                toast(R.string.backup_failed);
+                            }
+                        }
+                    });
+
+    private final androidx.activity.result.ActivityResultLauncher<String[]> mOpenBackup =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+                    new androidx.activity.result.ActivityResultCallback<android.net.Uri>() {
+                        @Override
+                        public void onActivityResult(android.net.Uri uri) {
+                            if (uri == null) {
+                                return;
+                            }
+                            boolean ok;
+                            try {
+                                ok = nickrout.lenslauncher.util.PollexBackup.restore(requireContext(), uri);
+                            } catch (Exception e) {
+                                e.printStackTrace();
+                                ok = false;
+                            }
+                            toast(ok ? R.string.restore_done : R.string.restore_failed);
+                            if (ok) {
+                                reloadEverything();
+                                requireActivity().recreate();
+                            }
+                        }
+                    });
+
+    @BindView(R.id.layout_home_style)
+    View mHomeStyleRow;
+
+    @BindView(R.id.text_view_home_style)
+    TextView mHomeStyleValue;
+
+    @BindView(R.id.layout_icon_style)
+    View mIconStyleRow;
+
+    @BindView(R.id.text_view_icon_style)
+    TextView mIconStyleValue;
+
+    @BindView(R.id.layout_clock_subtitle)
+    View mClockSubtitleRow;
+
+    @BindView(R.id.text_view_clock_subtitle)
+    TextView mClockSubtitleValue;
+
+    @BindView(R.id.layout_second_zone)
+    View mSecondZoneRow;
+
+    @BindView(R.id.text_view_second_zone)
+    TextView mSecondZoneValue;
+
+    @BindView(R.id.layout_halo_source)
+    View mHaloSourceRow;
+
+    @BindView(R.id.text_view_halo_source)
+    TextView mHaloSourceValue;
+
+    @BindView(R.id.switch_split_line)
+    SwitchCompat mSplitLine;
+    @BindView(R.id.switch_magnet)
+    SwitchCompat mMagnet;
+    @BindView(R.id.group_focus_row_size)
+    View mGroupFocusRowSize;
+    @BindView(R.id.layout_focus_row_size)
+    View mFocusRowSizeRow;
+    @BindView(R.id.text_view_focus_row_size)
+    TextView mFocusRowSizeValue;
+    @BindView(R.id.group_magnet)
+    View mGroupMagnet;
+    @BindView(R.id.text_view_magnet_strength)
+    TextView mMagnetStrengthValue;
+    @BindView(R.id.seek_bar_magnet_strength)
+    android.widget.SeekBar mMagnetStrength;
+    @BindView(R.id.layout_weather)
+    View mWeatherRow;
+    @BindView(R.id.text_view_weather)
+    TextView mWeatherValue;
+    @BindView(R.id.layout_last_row)
+    View mLastRowRow;
+    @BindView(R.id.text_view_last_row)
+    TextView mLastRowValue;
+    @BindView(R.id.switch_focus)
+    SwitchCompat mFocus;
+    @BindView(R.id.group_focus)
+    View mGroupFocus;
+    @BindView(R.id.layout_focus_from)
+    View mFocusFromRow;
+    @BindView(R.id.text_view_focus_from)
+    TextView mFocusFromValue;
+    @BindView(R.id.layout_focus_until)
+    View mFocusUntilRow;
+    @BindView(R.id.text_view_focus_until)
+    TextView mFocusUntilValue;
+    @BindView(R.id.layout_focus_apps)
+    View mFocusAppsRow;
+    @BindView(R.id.text_view_focus_apps)
+    TextView mFocusAppsValue;
+    @BindView(R.id.bottom_bar_preview)
+    BottomBarPreview mBottomBarPreview;
+    @BindView(R.id.group_joystick)
+    View mGroupJoystick;
+    @BindView(R.id.group_pad)
+    View mGroupPad;
+    @BindView(R.id.group_split_line)
+    View mGroupSplitLine;
+
+    @BindView(R.id.layout_halo_style)
+    View mHaloStyleRow;
+
+    @BindView(R.id.text_view_halo_style)
+    TextView mHaloStyleValue;
+
+    @BindView(R.id.layout_bottom_layout)
+    View mBottomLayoutRow;
+
+    @BindView(R.id.text_view_bottom_layout)
+    TextView mBottomLayoutValue;
+
+    @BindView(R.id.layout_joystick_style)
+    View mJoystickStyleRow;
+
+    @BindView(R.id.text_view_joystick_style)
+    TextView mJoystickStyleValue;
+
+    @BindView(R.id.layout_joystick_speed)
+    View mJoystickSpeedRow;
+
+    @BindView(R.id.layout_crosshair)
+    View mCrosshairRow;
+
+    @BindView(R.id.text_view_crosshair)
+    TextView mCrosshairValue;
+
+    @BindView(R.id.text_view_joystick_speed)
+    TextView mJoystickSpeedValue;
+
+    @BindView(R.id.layout_pad_style)
+    View mPadStyleRow;
+
+    @BindView(R.id.text_view_pad_style)
+    TextView mPadStyleValue;
+
+    @BindView(R.id.switch_joystick)
+    SwitchCompat mJoystick;
+
+    @BindView(R.id.switch_usage_rings)
+    SwitchCompat mUsageRings;
+
+    @BindView(R.id.switch_show_touch_selection)
+    SwitchCompat mShowTouchSelection;
+
+    private Settings mSettings;
+
+    public SettingsFragment() {
+    }
+
+    public static SettingsFragment newInstance() {
+        SettingsFragment settingsFragment = new SettingsFragment();
+        // Include potential bundle extras here
+        return settingsFragment;
+    }
+
+    @Nullable
+    @Override
+    public View onCreateView(LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        View view = inflater.inflate(R.layout.fragment_settings, container, false);
+        ButterKnife.bind(this, view);
+        addSectionResets(view);
+        mSettings = new Settings(getActivity());
+        setupViews();
+        assignValues();
+        return view;
+    }
+
+    @Override
+    public void onAttach(Context context) {
+        super.onAttach(context);
+        if (getActivity() != null && getActivity() instanceof SettingsActivity) {
+            ((SettingsActivity) getActivity()).setSettingsInterface(this);
+        }
+    }
+
+    private void setupViews() {
+        mVibrateAppHover.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_VIBRATE_APP_HOVER, isChecked);
+            }
+        });
+        mVibrateAppLaunch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_VIBRATE_APP_LAUNCH, isChecked);
+            }
+        });
+        mShowNameAppHover.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_SHOW_NAME_APP_HOVER, isChecked);
+            }
+        });
+        mShowNewAppTag.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_SHOW_NEW_APP_TAG, isChecked);
+            }
+        });
+        mShowTouchSelection.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_SHOW_TOUCH_SELECTION, isChecked);
+            }
+        });
+        mLeftHanded.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_LEFT_HANDED, isChecked);
+                updateBottomBar();
+            }
+        });
+        mGesturePad.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_GESTURE_PAD, isChecked);
+                updateBottomBar();
+            }
+        });
+        mTourAgain.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(getActivity(), WalkthroughActivity.class));
+            }
+        });
+        mNotificationDots.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_NOTIFICATION_DOTS, isChecked);
+                nickrout.lenslauncher.util.NotificationDots.INSTANCE.setEnabled(isChecked);
+                if (buttonView.isPressed()) {
+                    onNotificationDotsChanged(isChecked); // only for a real tap, not when the screen fills in values
+                }
+            }
+        });
+        mFlickCancel.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_FLICK_CANCEL, isChecked);
+            }
+        });
+        mSearchBottom.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_SEARCH_BOTTOM, isChecked);
+            }
+        });
+        mAutoOpen.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_AUTO_OPEN, isChecked);
+            }
+        });
+        mCalendarCard.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_CALENDAR_CARD, isChecked);
+            }
+        });
+        mTodayCard.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_TODAY_CARD, isChecked);
+            }
+        });
+        mNewApps.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_NEW_APPS, isChecked);
+            }
+        });
+        mRecents.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_RECENTS, isChecked);
+            }
+        });
+        mClearUsage.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                        .setTitle(R.string.clear_usage_title)
+                        .setMessage(R.string.clear_usage_body)
+                        .setPositiveButton(android.R.string.ok, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                nickrout.lenslauncher.util.UsageTracker.clear(requireContext());
+                                nickrout.lenslauncher.model.AppPersistent.clearOpenCounts();
+                                nickrout.lenslauncher.util.ThumbReach.reset(requireContext());
+                                requireActivity().sendBroadcast(new android.content.Intent(getActivity(),
+                                        nickrout.lenslauncher.background.BroadcastReceivers.AppsEditedReceiver.class));
+                                android.widget.Toast.makeText(requireContext(), R.string.clear_usage_done,
+                                        android.widget.Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            }
+        });
+        mBackup.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                mCreateBackup.launch("melancholy-backup.json");
+            }
+        });
+        mRestore.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                mOpenBackup.launch(new String[]{"application/json", "text/plain", "application/octet-stream"});
+            }
+        });
+        bindPicker(mHomeStyleRow, mHomeStyleValue, R.string.setting_home_style, R.array.home_styles,
+                Settings.KEY_HOME_STYLE, Settings.DEFAULT_HOME_STYLE);
+        bindPicker(mIconStyleRow, mIconStyleValue, R.string.setting_icon_style, R.array.icon_styles,
+                Settings.KEY_ICON_STYLE, Settings.DEFAULT_ICON_STYLE);
+        bindPicker(mClockSubtitleRow, mClockSubtitleValue, R.string.setting_clock_subtitle, R.array.clock_subtitles,
+                Settings.KEY_CLOCK_SUBTITLE, Settings.DEFAULT_CLOCK_SUBTITLE);
+        bindPicker(mSecondZoneRow, mSecondZoneValue, R.string.setting_second_zone, R.array.second_zones,
+                Settings.KEY_SECOND_ZONE, Settings.DEFAULT_SECOND_ZONE);
+        bindPicker(mHaloSourceRow, mHaloSourceValue, R.string.setting_halo_source, R.array.halo_sources,
+                Settings.KEY_HALO_SOURCE, Settings.DEFAULT_HALO_SOURCE);
+        mFocus.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_FOCUS, isChecked);
+                updateFocus();
+            }
+        });
+        bindFocusTime(mFocusFromRow, Settings.KEY_FOCUS_START, Settings.DEFAULT_FOCUS_START);
+        bindFocusTime(mFocusUntilRow, Settings.KEY_FOCUS_END, Settings.DEFAULT_FOCUS_END);
+        mFocusAppsRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickFocusApps();
+            }
+        });
+        mMagnet.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_MAGNET, isChecked);
+                updateBottomBar();
+            }
+        });
+        mMagnetStrength.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    mSettings.save(Settings.KEY_MAGNET_STRENGTH, progress + 1);
+                }
+                mMagnetStrengthValue.setText(getString(R.string.setting_magnet_strength_value, progress + 1));
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar seekBar) {
+            }
+        });
+        mSplitLine.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_SPLIT_LINE, isChecked);
+                updateBottomBar();
+            }
+        });
+        bindPicker(mHaloStyleRow, mHaloStyleValue, R.string.setting_halo_style, R.array.halo_styles,
+                Settings.KEY_HALO_STYLE, Settings.DEFAULT_HALO_STYLE);
+        bindPicker(mBottomLayoutRow, mBottomLayoutValue, R.string.setting_bottom_layout, R.array.bottom_layouts,
+                Settings.KEY_BOTTOM_LAYOUT, Settings.DEFAULT_BOTTOM_LAYOUT);
+        // Joystick look: the round looks in Separate; in Split the joystick is a zone, so "Empty" or "Small dot"
+        mJoystickStyleRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final boolean split = isSplit();
+                String[] items = getResources().getStringArray(split ? R.array.joystick_split_styles : R.array.joystick_styles);
+                int current = split ? zoneLook()
+                        : mSettings.getInt(Settings.KEY_JOYSTICK_STYLE, Settings.DEFAULT_JOYSTICK_STYLE);
+                new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                        .setTitle(R.string.setting_joystick_style)
+                        .setSingleChoiceItems(PickerPreview.adapter(requireContext(), items, current, split
+                                ? PickerPreview.Kind.ZONE : PickerPreview.Kind.JOYSTICK), current, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                if (split) {
+                                    mSettings.save(Settings.KEY_ZONE_DOT, which == 1);
+                                    mSettings.save(Settings.KEY_MAGNIFIER_DOT, which == 2);
+                                } else {
+                                    mSettings.save(Settings.KEY_JOYSTICK_STYLE, which);
+                                }
+                                dialog.dismiss();
+                                updateBottomBar();
+                            }
+                        })
+                        .show();
+            }
+        });
+        bindPicker(mJoystickSpeedRow, mJoystickSpeedValue, R.string.setting_joystick_speed, R.array.joystick_speeds,
+                Settings.KEY_JOYSTICK_SPEED, Settings.DEFAULT_JOYSTICK_SPEED);
+        bindPicker(mPadStyleRow, mPadStyleValue, R.string.setting_pad_style, R.array.pad_styles,
+                Settings.KEY_PAD_STYLE, Settings.DEFAULT_PAD_STYLE);
+        bindPicker(mWeatherRow, mWeatherValue, R.string.setting_weather, R.array.weather_modes,
+                Settings.KEY_WEATHER, Settings.DEFAULT_WEATHER);
+        bindPicker(mFocusRowSizeRow, mFocusRowSizeValue, R.string.setting_focus_row_size, R.array.focus_row_sizes,
+                Settings.KEY_FOCUS_ROW_SIZE, Settings.DEFAULT_FOCUS_ROW_SIZE);
+        bindPicker(mLastRowRow, mLastRowValue, R.string.setting_last_row, R.array.last_rows,
+                Settings.KEY_LAST_ROW, Settings.DEFAULT_LAST_ROW);
+        bindPicker(mCrosshairRow, mCrosshairValue, R.string.setting_crosshair, R.array.crosshair_styles,
+                Settings.KEY_CROSSHAIR, Settings.DEFAULT_CROSSHAIR);
+        mPadHaptics.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_PAD_HAPTICS, isChecked);
+            }
+        });
+        mJoystick.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_JOYSTICK, isChecked);
+                updateBottomBar();
+            }
+        });
+        mAppNames.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_APP_NAMES, isChecked);
+            }
+        });
+        mShowClock.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_SHOW_CLOCK, isChecked);
+            }
+        });
+        mUsageRings.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_USAGE_RINGS, isChecked);
+            }
+        });
+    }
+
+    private void assignValues() {
+        mIconPackTextView.setText(mSettings.getString(Settings.KEY_ICON_PACK_LABEL_NAME));
+        String highlightColor = "#" + mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR).substring(3);
+        String homeLauncher = "";
+        if (getActivity() != null) {
+            homeLauncher = LauncherUtil.getHomeLauncherName(getActivity().getApplication());
+        }
+        mHomeLauncherTextView.setText(homeLauncher);
+        mNightModeTextView.setText(NightModeUtil.getNightModeDisplayName(mSettings.getNightMode()));
+        if (mSettings.getString(Settings.KEY_BACKGROUND).equals("Color")) {
+            String backgroundColor = "#" + mSettings.getString(Settings.KEY_BACKGROUND_COLOR).substring(3);
+            mBackgroundTextView.setText(backgroundColor);
+            mBackgroundColorImageView.setVisibility(View.VISIBLE);
+            GradientDrawable backgroundColorDrawable = new GradientDrawable();
+            backgroundColorDrawable.setColor(Color.parseColor(mSettings.getString(Settings.KEY_BACKGROUND_COLOR)));
+            backgroundColorDrawable.setCornerRadius(getResources().getDimension(R.dimen.radius_highlight_color_switch));
+            mBackgroundColorImageView.setImageDrawable(backgroundColorDrawable);
+        } else {
+            mBackgroundTextView.setText(mSettings.getString(Settings.KEY_BACKGROUND));
+            mBackgroundColorImageView.setVisibility(View.GONE);
+        }
+        mHighlightColorTextView.setText(highlightColor);
+        GradientDrawable highlightColorDrawable = new GradientDrawable();
+        highlightColorDrawable.setColor(Color.parseColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR)));
+        highlightColorDrawable.setCornerRadius(getResources().getDimension(R.dimen.radius_highlight_color_switch));
+        mHighlightColorImageView.setImageDrawable(highlightColorDrawable);
+        mVibrateAppHover.setChecked(mSettings.getBoolean(Settings.KEY_VIBRATE_APP_HOVER));
+        mVibrateAppLaunch.setChecked(mSettings.getBoolean(Settings.KEY_VIBRATE_APP_LAUNCH));
+        mShowNameAppHover.setChecked(mSettings.getBoolean(Settings.KEY_SHOW_NAME_APP_HOVER));
+        mShowNewAppTag.setChecked(mSettings.getBoolean(Settings.KEY_SHOW_NEW_APP_TAG));
+        mShowTouchSelection.setChecked(mSettings.getBoolean(Settings.KEY_SHOW_TOUCH_SELECTION));
+        mUsageRings.setChecked(mSettings.getBoolean(Settings.KEY_USAGE_RINGS));
+        mShowClock.setChecked(mSettings.getBoolean(Settings.KEY_SHOW_CLOCK));
+        mAppNames.setChecked(mSettings.getBoolean(Settings.KEY_APP_NAMES));
+        mJoystick.setChecked(mSettings.getBoolean(Settings.KEY_JOYSTICK));
+        mNotificationDots.setChecked(mSettings.getBoolean(Settings.KEY_NOTIFICATION_DOTS));
+        mFlickCancel.setChecked(mSettings.getBoolean(Settings.KEY_FLICK_CANCEL));
+        mSearchBottom.setChecked(mSettings.getBoolean(Settings.KEY_SEARCH_BOTTOM));
+        mAutoOpen.setChecked(mSettings.getBoolean(Settings.KEY_AUTO_OPEN));
+        mRecents.setChecked(mSettings.getBoolean(Settings.KEY_RECENTS));
+        mNewApps.setChecked(mSettings.getBoolean(Settings.KEY_NEW_APPS));
+        mTodayCard.setChecked(mSettings.getBoolean(Settings.KEY_TODAY_CARD));
+        mCalendarCard.setChecked(mSettings.getBoolean(Settings.KEY_CALENDAR_CARD));
+        showPickerValue(mHomeStyleValue, R.array.home_styles, Settings.KEY_HOME_STYLE, Settings.DEFAULT_HOME_STYLE);
+        showPickerValue(mIconStyleValue, R.array.icon_styles, Settings.KEY_ICON_STYLE, Settings.DEFAULT_ICON_STYLE);
+        showPickerValue(mClockSubtitleValue, R.array.clock_subtitles, Settings.KEY_CLOCK_SUBTITLE, Settings.DEFAULT_CLOCK_SUBTITLE);
+        showPickerValue(mSecondZoneValue, R.array.second_zones, Settings.KEY_SECOND_ZONE, Settings.DEFAULT_SECOND_ZONE);
+        showPickerValue(mHaloSourceValue, R.array.halo_sources, Settings.KEY_HALO_SOURCE, Settings.DEFAULT_HALO_SOURCE);
+        showPickerValue(mHaloStyleValue, R.array.halo_styles, Settings.KEY_HALO_STYLE, Settings.DEFAULT_HALO_STYLE);
+        showPickerValue(mBottomLayoutValue, R.array.bottom_layouts, Settings.KEY_BOTTOM_LAYOUT, Settings.DEFAULT_BOTTOM_LAYOUT);
+        showPickerValue(mJoystickSpeedValue, R.array.joystick_speeds, Settings.KEY_JOYSTICK_SPEED, Settings.DEFAULT_JOYSTICK_SPEED);
+        showPickerValue(mPadStyleValue, R.array.pad_styles, Settings.KEY_PAD_STYLE, Settings.DEFAULT_PAD_STYLE);
+        showPickerValue(mWeatherValue, R.array.weather_modes, Settings.KEY_WEATHER, Settings.DEFAULT_WEATHER);
+        showPickerValue(mFocusRowSizeValue, R.array.focus_row_sizes, Settings.KEY_FOCUS_ROW_SIZE, Settings.DEFAULT_FOCUS_ROW_SIZE);
+        showPickerValue(mLastRowValue, R.array.last_rows, Settings.KEY_LAST_ROW, Settings.DEFAULT_LAST_ROW);
+        showPickerValue(mCrosshairValue, R.array.crosshair_styles, Settings.KEY_CROSSHAIR, Settings.DEFAULT_CROSSHAIR);
+        mLeftHanded.setChecked(mSettings.getBoolean(Settings.KEY_LEFT_HANDED));
+        mGesturePad.setChecked(mSettings.getBoolean(Settings.KEY_GESTURE_PAD));
+        mPadHaptics.setChecked(mSettings.getBoolean(Settings.KEY_PAD_HAPTICS));
+        mSplitLine.setChecked(mSettings.getBoolean(Settings.KEY_SPLIT_LINE));
+        mMagnet.setChecked(mSettings.getBoolean(Settings.KEY_MAGNET));
+        int strength = mSettings.getInt(Settings.KEY_MAGNET_STRENGTH, Settings.DEFAULT_MAGNET_STRENGTH);
+        mMagnetStrength.setProgress(strength - 1);
+        mMagnetStrengthValue.setText(getString(R.string.setting_magnet_strength_value, strength));
+        mFocus.setChecked(mSettings.getBoolean(Settings.KEY_FOCUS));
+        updateFocus();
+        updateBottomBar();
+    }
+
+    // ---- Focus hours: on/off, from, until, which apps fade
+    void updateFocus() {
+        if (mGroupFocus == null) {
+            return;
+        }
+        mGroupFocus.setVisibility(mSettings.getBoolean(Settings.KEY_FOCUS) ? View.VISIBLE : View.GONE);
+        mFocusFromValue.setText(timeText(nickrout.lenslauncher.util.FocusHours.start(mSettings)));
+        mFocusUntilValue.setText(timeText(nickrout.lenslauncher.util.FocusHours.end(mSettings)));
+        java.util.Set<String> chosen = nickrout.lenslauncher.util.FocusHours.apps(mSettings);
+        if (chosen.isEmpty()) {
+            mFocusAppsValue.setText(R.string.setting_focus_apps_none);
+            return;
+        }
+        java.util.List<String> names = new java.util.ArrayList<>();
+        java.util.ArrayList<nickrout.lenslauncher.model.App> apps = nickrout.lenslauncher.AppsSingleton.getInstance().getApps();
+        for (String pkg : chosen) {
+            String name = pkg;
+            if (apps != null) {
+                for (nickrout.lenslauncher.model.App a : apps) {
+                    if (pkg.equals(a.getPackageName().toString())) {
+                        name = a.getLabel().toString();
+                        break;
+                    }
+                }
+            }
+            names.add(name);
+        }
+        java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+        mFocusAppsValue.setText(android.text.TextUtils.join(", ", names));
+    }
+
+    private String timeText(int minutes) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, minutes / 60);
+        c.set(java.util.Calendar.MINUTE, minutes % 60);
+        return android.text.format.DateFormat.getTimeFormat(requireContext()).format(c.getTime())
+                .replace("AM", "am").replace("PM", "pm");
+    }
+
+    private void bindFocusTime(View row, final String key, final int defaultMinutes) {
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int m = mSettings.getInt(key, defaultMinutes);
+                new android.app.TimePickerDialog(requireContext(), new android.app.TimePickerDialog.OnTimeSetListener() {
+                    @Override
+                    public void onTimeSet(android.widget.TimePicker view, int hour, int minute) {
+                        mSettings.save(key, hour * 60 + minute);
+                        updateFocus();
+                    }
+                }, m / 60, m % 60, android.text.format.DateFormat.is24HourFormat(requireContext())).show();
+            }
+        });
+    }
+
+    private void pickFocusApps() {
+        java.util.ArrayList<nickrout.lenslauncher.model.App> all = nickrout.lenslauncher.AppsSingleton.getInstance().getApps();
+        if (all == null || all.isEmpty()) {
+            return;
+        }
+        final java.util.List<nickrout.lenslauncher.model.App> apps = new java.util.ArrayList<>(all);
+        java.util.Collections.sort(apps, new java.util.Comparator<nickrout.lenslauncher.model.App>() {
+            @Override
+            public int compare(nickrout.lenslauncher.model.App a, nickrout.lenslauncher.model.App b) {
+                return a.getLabel().toString().compareToIgnoreCase(b.getLabel().toString());
+            }
+        });
+        final java.util.Set<String> chosen = new java.util.LinkedHashSet<>(nickrout.lenslauncher.util.FocusHours.apps(mSettings));
+        String[] labels = new String[apps.size()];
+        boolean[] checked = new boolean[apps.size()];
+        for (int i = 0; i < apps.size(); i++) {
+            labels[i] = apps.get(i).getLabel().toString();
+            checked[i] = chosen.contains(apps.get(i).getPackageName().toString());
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                .setTitle(R.string.setting_focus_apps)
+                .setMultiChoiceItems(labels, checked, new android.content.DialogInterface.OnMultiChoiceClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which, boolean isChecked) {
+                        String pkg = apps.get(which).getPackageName().toString();
+                        if (isChecked) {
+                            chosen.add(pkg);
+                        } else {
+                            chosen.remove(pkg);
+                        }
+                    }
+                })
+                .setPositiveButton(android.R.string.ok, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        nickrout.lenslauncher.util.FocusHours.saveApps(mSettings, chosen);
+                        updateFocus();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    // split joystick look: 0 empty, 1 resting dot, 2 dot at the magnifier while dragging
+    private int zoneLook() {
+        if (mSettings.getBoolean(Settings.KEY_ZONE_DOT)) {
+            return 1;
+        }
+        return mSettings.getBoolean(Settings.KEY_MAGNIFIER_DOT) ? 2 : 0;
+    }
+
+    private boolean isSplit() {
+        return mSettings.getInt(Settings.KEY_BOTTOM_LAYOUT, Settings.DEFAULT_BOTTOM_LAYOUT) == 1;
+    }
+
+    // Bottom bar: rows that do not apply hide (progressive disclosure), and the preview redraws
+    void updateBottomBar() {
+        if (mGroupJoystick == null) {
+            return; // views not bound yet
+        }
+        boolean split = isSplit();
+        mGroupFocusRowSize.setVisibility(mSettings.getInt(Settings.KEY_HOME_STYLE, Settings.DEFAULT_HOME_STYLE) == 3
+                ? View.VISIBLE : View.GONE);
+        mGroupJoystick.setVisibility(mSettings.getBoolean(Settings.KEY_JOYSTICK) ? View.VISIBLE : View.GONE);
+        mGroupPad.setVisibility(mSettings.getBoolean(Settings.KEY_GESTURE_PAD) ? View.VISIBLE : View.GONE);
+        mGroupMagnet.setVisibility(mSettings.getBoolean(Settings.KEY_MAGNET) ? View.VISIBLE : View.GONE);
+        mGroupSplitLine.setVisibility(split ? View.VISIBLE : View.GONE);
+        if (split) {
+            String[] looks = getResources().getStringArray(R.array.joystick_split_styles);
+            mJoystickStyleValue.setText(looks[zoneLook()]);
+        } else {
+            showPickerValue(mJoystickStyleValue, R.array.joystick_styles, Settings.KEY_JOYSTICK_STYLE, Settings.DEFAULT_JOYSTICK_STYLE);
+        }
+        mBottomBarPreview.refresh();
+    }
+
+    private void showIconPackDialog() {
+        if (getActivity() != null && getActivity() instanceof SettingsActivity) {
+            ((SettingsActivity) getActivity()).showIconPackDialog();
+        }
+    }
+
+    private void showHomeLauncherChooser() {
+        if (getActivity() != null && getActivity() instanceof SettingsActivity) {
+            ((SettingsActivity) getActivity()).showHomeLauncherChooser();
+        }
+    }
+
+    private void showNightModeChooser() {
+        if (getActivity() != null && getActivity() instanceof SettingsActivity) {
+            ((SettingsActivity) getActivity()).showNightModeChooser();
+        }
+    }
+
+    private void showBackgroundDialog() {
+        if (getActivity() != null && getActivity() instanceof SettingsActivity) {
+            ((SettingsActivity) getActivity()).showBackgroundDialog();
+        }
+    }
+
+    private void showHighlightColorDialog() {
+        if (getActivity() != null && getActivity() instanceof SettingsActivity) {
+            ((SettingsActivity) getActivity()).showHighlightColorDialog();
+        }
+    }
+
+    @Override
+    public void onDefaultsReset() {
+        resetToDefault();
+        assignValues();
+    }
+
+    @Override
+    public void onValuesUpdated() {
+        assignValues();
+    }
+
+    private void resetToDefault() {
+        mSettings.save(Settings.KEY_VIBRATE_APP_HOVER, Settings.DEFAULT_VIBRATE_APP_HOVER);
+        mSettings.save(Settings.KEY_VIBRATE_APP_LAUNCH, Settings.DEFAULT_VIBRATE_APP_LAUNCH);
+        mSettings.save(Settings.KEY_SHOW_NAME_APP_HOVER, Settings.DEFAULT_SHOW_NAME_APP_HOVER);
+        mSettings.save(Settings.KEY_SHOW_TOUCH_SELECTION, Settings.DEFAULT_SHOW_TOUCH_SELECTION);
+        mSettings.save(Settings.KEY_SHOW_NEW_APP_TAG, Settings.DEFAULT_SHOW_NEW_APP_TAG);
+        mSettings.save(Settings.KEY_USAGE_RINGS, Settings.DEFAULT_USAGE_RINGS);
+        mSettings.save(Settings.KEY_SHOW_CLOCK, Settings.DEFAULT_SHOW_CLOCK);
+        mSettings.save(Settings.KEY_APP_NAMES, Settings.DEFAULT_APP_NAMES);
+        mSettings.save(Settings.KEY_JOYSTICK, Settings.DEFAULT_JOYSTICK);
+        mSettings.save(Settings.KEY_JOYSTICK_STYLE, Settings.DEFAULT_JOYSTICK_STYLE);
+        mSettings.save(Settings.KEY_HALO_STYLE, Settings.DEFAULT_HALO_STYLE);
+        mSettings.save(Settings.KEY_HALO_SOURCE, Settings.DEFAULT_HALO_SOURCE);
+        mSettings.save(Settings.KEY_ICON_STYLE, Settings.DEFAULT_ICON_STYLE);
+        mSettings.save(Settings.KEY_HOME_STYLE, Settings.DEFAULT_HOME_STYLE);
+        mSettings.save(Settings.KEY_CLOCK_SUBTITLE, Settings.DEFAULT_CLOCK_SUBTITLE);
+        mSettings.save(Settings.KEY_SECOND_ZONE, Settings.DEFAULT_SECOND_ZONE);
+        mSettings.save(Settings.KEY_NOTIFICATION_DOTS, Settings.DEFAULT_NOTIFICATION_DOTS);
+        mSettings.save(Settings.KEY_FLICK_CANCEL, Settings.DEFAULT_FLICK_CANCEL);
+        mSettings.save(Settings.KEY_SEARCH_BOTTOM, Settings.DEFAULT_SEARCH_BOTTOM);
+        mSettings.save(Settings.KEY_AUTO_OPEN, Settings.DEFAULT_AUTO_OPEN);
+        mSettings.save(Settings.KEY_RECENTS, Settings.DEFAULT_RECENTS);
+        mSettings.save(Settings.KEY_NEW_APPS, Settings.DEFAULT_NEW_APPS);
+        mSettings.save(Settings.KEY_TODAY_CARD, Settings.DEFAULT_TODAY_CARD);
+        mSettings.save(Settings.KEY_MAGNIFIER_DOT, Settings.DEFAULT_MAGNIFIER_DOT);
+        mSettings.save(Settings.KEY_ZONE_DOT, Settings.DEFAULT_ZONE_DOT);
+        mSettings.save(Settings.KEY_BOTTOM_LAYOUT, Settings.DEFAULT_BOTTOM_LAYOUT);
+        mSettings.save(Settings.KEY_JOYSTICK_SPEED, Settings.DEFAULT_JOYSTICK_SPEED);
+        mSettings.save(Settings.KEY_PAD_STYLE, Settings.DEFAULT_PAD_STYLE);
+        mSettings.save(Settings.KEY_CROSSHAIR, Settings.DEFAULT_CROSSHAIR);
+        mSettings.save(Settings.KEY_LAST_ROW, Settings.DEFAULT_LAST_ROW);
+        mSettings.save(Settings.KEY_FOCUS_ROW_SIZE, Settings.DEFAULT_FOCUS_ROW_SIZE);
+        mSettings.save(Settings.KEY_WEATHER, Settings.DEFAULT_WEATHER);
+        mSettings.save(Settings.KEY_MAGNET, Settings.DEFAULT_MAGNET);
+        mSettings.save(Settings.KEY_MAGNET_STRENGTH, Settings.DEFAULT_MAGNET_STRENGTH);
+        mSettings.save(Settings.KEY_LEFT_HANDED, Settings.DEFAULT_LEFT_HANDED);
+        mSettings.save(Settings.KEY_GESTURE_PAD, Settings.DEFAULT_GESTURE_PAD);
+        mSettings.save(Settings.KEY_PAD_HAPTICS, Settings.DEFAULT_PAD_HAPTICS);
+        mSettings.save(Settings.KEY_BACKGROUND, Settings.DEFAULT_BACKGROUND);
+        mSettings.save(Settings.KEY_BACKGROUND_COLOR, Settings.DEFAULT_BACKGROUND_COLOR);
+        mSettings.save(Settings.KEY_HIGHLIGHT_COLOR, Settings.DEFAULT_HIGHLIGHT_COLOR);
+        mSettings.save(Settings.KEY_ICON_PACK_LABEL_NAME, Settings.DEFAULT_ICON_PACK_LABEL_NAME);
+        if (getActivity() != null) {
+            getActivity().sendBroadcast(new android.content.Intent(getActivity(),
+                    nickrout.lenslauncher.background.BroadcastReceivers.AppsUpdatedReceiver.class));
+        }
+        mSettings.save(Settings.KEY_NIGHT_MODE, Settings.DEFAULT_NIGHT_MODE);
+        if (getActivity() != null && getActivity() instanceof SettingsActivity) {
+            ((SettingsActivity) getActivity()).sendNightModeBroadcast();
+        }
+    }
+
+    // A row that opens a single-choice list; the choice is saved as its index. Mix and match freely.
+    private void bindPicker(View row, final TextView value, final int titleRes, final int arrayRes,
+                            final String key, final int defaultIndex) {
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final String[] items = getResources().getStringArray(arrayRes);
+                int current = mSettings.getInt(key, defaultIndex);
+                new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                        .setTitle(titleRes)
+                        .setSingleChoiceItems(PickerPreview.adapter(requireContext(), items, current,
+                                PickerPreview.kindFor(arrayRes)), current, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                mSettings.save(key, which);
+                                showPickerValue(value, arrayRes, key, defaultIndex);
+                                dialog.dismiss();
+                                updateBottomBar();
+                                if (Settings.KEY_WEATHER.equals(key) && which != 0
+                                        && !nickrout.lenslauncher.util.Weather.hasLocation(requireContext())) {
+                                    requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION}, 43);
+                                }
+                                if (Settings.KEY_CLOCK_SUBTITLE.equals(key) && which == 4
+                                        && !nickrout.lenslauncher.util.NextEvent.hasAccess(requireContext())) {
+                                    requestPermissions(new String[]{android.Manifest.permission.READ_CALENDAR}, 41);
+                                }
+                                if (Settings.KEY_HALO_SOURCE.equals(key) && which == 1
+                                        && !nickrout.lenslauncher.util.SystemUsage.hasAccess(requireContext())) {
+                                    android.widget.Toast.makeText(requireContext(), R.string.halo_source_needs_access,
+                                            android.widget.Toast.LENGTH_LONG).show();
+                                    startActivity(new android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
+                                }
+                                if (Settings.KEY_ICON_STYLE.equals(key)) {
+                                    // icons are drawn once at load: reload them in the new style
+                                    requireActivity().sendBroadcast(new android.content.Intent(getActivity(),
+                                            nickrout.lenslauncher.background.BroadcastReceivers.AppsUpdatedReceiver.class));
+                                }
+                                if (Settings.KEY_HALO_SOURCE.equals(key)) {
+                                    nickrout.lenslauncher.util.ThumbReach.reset(requireContext());
+                                    nickrout.lenslauncher.util.SystemUsage.refreshIfStale(requireContext(), true, null);
+                                }
+                            }
+                        })
+                        .show();
+            }
+        });
+    }
+
+    private void showPickerValue(TextView value, int arrayRes, String key, int defaultIndex) {
+        String[] items = getResources().getStringArray(arrayRes);
+        int i = mSettings.getInt(key, defaultIndex);
+        value.setText(items[Math.max(0, Math.min(items.length - 1, i))]);
+    }
+
+    // Notification dots need Notification access, which only the user can grant: open that screen if missing.
+    private void onNotificationDotsChanged(boolean on) {
+        nickrout.lenslauncher.util.NotificationDots.INSTANCE.setEnabled(on);
+        if (on && !nickrout.lenslauncher.util.NotificationDots.hasAccess(requireContext())) {
+            android.widget.Toast.makeText(requireContext(), R.string.notification_dots_needs_access,
+                    android.widget.Toast.LENGTH_LONG).show();
+            startActivity(new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        }
+    }
+
+    private void toast(int res) {
+        android.widget.Toast.makeText(requireContext(), res, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void reloadEverything() {
+        requireActivity().sendBroadcast(new android.content.Intent(getActivity(),
+                nickrout.lenslauncher.background.BroadcastReceivers.AppsUpdatedReceiver.class));
+    }
+
+    // "Reset" next to each section title: that section's settings go back to their defaults
+    private static final java.util.Map<Integer, String[]> SECTION_KEYS = new java.util.HashMap<>();
+    static {
+        SECTION_KEYS.put(R.string.settings_group_home, new String[]{Settings.KEY_HOME_STYLE, Settings.KEY_SHOW_CLOCK, Settings.KEY_CLOCK_SUBTITLE,
+                Settings.KEY_SECOND_ZONE, Settings.KEY_APP_NAMES, Settings.KEY_ICON_STYLE, Settings.KEY_USAGE_RINGS,
+                Settings.KEY_HALO_SOURCE, Settings.KEY_HALO_STYLE, Settings.KEY_SHOW_NEW_APP_TAG, Settings.KEY_NOTIFICATION_DOTS,
+                Settings.KEY_LAST_ROW, Settings.KEY_WEATHER, Settings.KEY_FOCUS_ROW_SIZE});
+        SECTION_KEYS.put(R.string.settings_group_lens, new String[]{Settings.KEY_SHOW_NAME_APP_HOVER,
+                Settings.KEY_SHOW_TOUCH_SELECTION, Settings.KEY_VIBRATE_APP_HOVER, Settings.KEY_VIBRATE_APP_LAUNCH,
+                Settings.KEY_HIGHLIGHT_COLOR, Settings.KEY_FLICK_CANCEL});
+        SECTION_KEYS.put(R.string.settings_group_one_hand, new String[]{Settings.KEY_BOTTOM_LAYOUT, Settings.KEY_MAGNIFIER_DOT,
+                Settings.KEY_JOYSTICK, Settings.KEY_JOYSTICK_STYLE, Settings.KEY_JOYSTICK_SPEED, Settings.KEY_LEFT_HANDED,
+                Settings.KEY_GESTURE_PAD, Settings.KEY_PAD_STYLE, Settings.KEY_PAD_HAPTICS, Settings.KEY_SPLIT_LINE, Settings.KEY_ZONE_DOT, Settings.KEY_CROSSHAIR, Settings.KEY_MAGNET, Settings.KEY_MAGNET_STRENGTH});
+        SECTION_KEYS.put(R.string.settings_group_pad, new String[]{Settings.KEY_TODAY_CARD, Settings.KEY_CALENDAR_CARD});
+        SECTION_KEYS.put(R.string.settings_group_focus, new String[]{Settings.KEY_FOCUS, Settings.KEY_FOCUS_START,
+                Settings.KEY_FOCUS_END, Settings.KEY_FOCUS_APPS});
+        SECTION_KEYS.put(R.string.settings_group_app_list, new String[]{Settings.KEY_SEARCH_BOTTOM, Settings.KEY_AUTO_OPEN,
+                Settings.KEY_RECENTS, Settings.KEY_NEW_APPS});
+    }
+
+    private void addSectionResets(View root) {
+        if (!(root instanceof ViewGroup) || ((ViewGroup) root).getChildCount() == 0
+                || !(((ViewGroup) root).getChildAt(0) instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup column = (ViewGroup) ((ViewGroup) root).getChildAt(0);
+        for (final java.util.Map.Entry<Integer, String[]> e : SECTION_KEYS.entrySet()) {
+            final String title = getString(e.getKey());
+            for (int i = 0; i < column.getChildCount(); i++) {
+                View child = column.getChildAt(i);
+                if (!(child instanceof TextView) || !title.contentEquals(((TextView) child).getText())) {
+                    continue;
+                }
+                // wrap the section title in a row with a small "Reset" on the right
+                TextView header = (TextView) child;
+                android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) header.getLayoutParams();
+                column.removeViewAt(i);
+                android.widget.LinearLayout row = new android.widget.LinearLayout(requireContext());
+                row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                android.widget.LinearLayout.LayoutParams rowLp = new android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rowLp.setMargins(0, lp.topMargin, 0, lp.bottomMargin);
+                android.widget.LinearLayout.LayoutParams hLp = new android.widget.LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                hLp.setMarginStart(lp.getMarginStart());
+                row.addView(header, hLp);
+                TextView reset = new TextView(requireContext());
+                reset.setText(R.string.settings_reset_section);
+                reset.setTextSize(12f);
+                reset.setTextColor(header.getCurrentTextColor());
+                int pad = (int) (12 * getResources().getDisplayMetrics().density);
+                reset.setPadding(pad, pad / 2, pad + pad, pad / 2);
+                reset.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                                .setTitle(getString(R.string.settings_reset_section_title, title))
+                                .setMessage(R.string.settings_reset_section_body)
+                                .setPositiveButton(android.R.string.ok, new android.content.DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(android.content.DialogInterface dialog, int which) {
+                                        for (String key : e.getValue()) {
+                                            mSettings.remove(key);
+                                        }
+                                        assignValues();
+                                        nickrout.lenslauncher.util.NotificationDots.INSTANCE.setEnabled(
+                                                mSettings.getBoolean(Settings.KEY_NOTIFICATION_DOTS));
+                                        if (e.getKey() == R.string.settings_group_home) {
+                                            reloadEverything(); // icon style may have changed
+                                        }
+                                    }
+                                })
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .show();
+                    }
+                });
+                row.addView(reset);
+                column.addView(row, i, rowLp);
+                break;
+            }
+        }
+    }
+}

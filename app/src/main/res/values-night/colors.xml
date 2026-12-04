@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Pollex palette (dark, default): graphite page, off-white ink -->
+    <color name="colorPrimary">#0D0D0F</color>
+    <color name="colorPrimaryDark">#0D0D0F</color>
+    <color name="colorAccent">#F5F5F7</color>
+    <color name="settingsBg">#FF0D0D0F</color>
+    <color name="settingsCard">#FF1E1E21</color>
+    <color name="toolbarInk">#FFF5F5F7</color>
+    <color name="settingsSegTrack">#FF1E1E21</color>
+    <color name="settingsSegPill">#FF3A3A3E</color>
+    <color name="colorDivider">#FF2C2C2E</color>
+    <color name="panelBg">#FF0D0D0F</color>
+    <color name="panelCard">#FF1E1E21</color>
+    <color name="panelInk">#FFF5F5F7</color>
+    <color name="panelMute">#FF8E8E93</color>
+    <color name="panelRipple">#22F5F5F7</color>
+    <color name="colorValue">@color/colorWhite</color>
+
+    <!-- View Colors -->
+    <color name="colorCircles">@color/colorWhite</color>
+    <color name="colorAppTint">@color/colorWhite</color>
+
+</resources>

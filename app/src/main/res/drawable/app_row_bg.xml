@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Row press ripple; activated = the single search match that is about to open (soft terracotta) -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/panelRipple">
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFFFF"/>
+            <corners android:radius="12dp"/>
+        </shape>
+    </item>
+    <item>
+        <selector>
+            <item android:state_activated="true">
+                <shape android:shape="rectangle">
+                    <solid android:color="#26E0643A"/>
+                    <corners android:radius="12dp"/>
+                </shape>
+            </item>
+            <item>
+                <color android:color="#00000000"/>
+            </item>
+        </selector>
+    </item>
+</ripple>

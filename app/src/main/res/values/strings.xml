@@ -1,0 +1,372 @@
+<resources>
+
+    <!-- App & Activity Strings -->
+    <string name="app_name">Melancholy Launcher</string>
+    <string name="setting_joystick">Joystick\nDrag the knob in the corner to move the magnifier across the whole grid, let go to open. For one-handed use</string>
+    <string name="accessibility_description">Lets Melancholy Launcher lock the screen and pull down notifications when you swipe on its gesture pad. Melancholy Launcher does not read anything on your screen.</string>
+    <string name="pad_app_list">App list</string>
+    <string name="pad_widgets">Widgets</string>
+    <string name="pad_notifications">Notifications</string>
+    <string name="pad_lock">Lock</string>
+    <string name="pad_keep_going">keep going</string>
+    <string name="pad_release">release</string>
+    <string name="pad_widgets_later">Widgets panel is coming later</string>
+    <string name="pad_needs_accessibility_title">Turn on Melancholy Launcher in Accessibility</string>
+    <string name="pad_needs_accessibility_body">To lock the phone or open notifications with a swipe, Android needs you to switch on Melancholy Launcher under Accessibility once. Melancholy Launcher only uses it for these two actions and reads nothing on your screen.</string>
+    <string name="pad_open_settings">Open Accessibility settings</string>
+    <string name="setting_gesture_pad">Gesture pad\nThe thin line at the bottom. Swipe on it. Left: app list. Right: widgets. Down: notifications. Up past the line: lock</string>
+    <string name="setting_pad_arrows">Arrow hints\nFaint arrows on the gesture pad so you know it can be swiped</string>
+    <string name="setting_pad_haptics">Gesture haptics\nA small tick when a swipe is far enough to work</string>
+    <string name="setting_left_handed">Left-handed\nPut the joystick on the left and the gesture pad on the right</string>
+    <string name="app_list_title">Apps</string>
+    <string name="app_list_search_hint">Search %1$d apps</string>
+    <string name="app_list_pinned">Pinned</string>
+    <string name="app_list_pin">Pin to top</string>
+    <string name="app_list_unpin">Unpin</string>
+    <string name="app_list_info">App info</string>
+    <string name="app_list_uninstall">Uninstall</string>
+    <string name="setting_app_names">App names on grid\nA small name under every icon, for apps that are hard to tell apart</string>
+    <string name="lens_release_to_cancel">✕  Release to cancel</string>
+    <string name="setting_joystick_style">Joystick look</string>
+    <string name="setting_joystick_speed">Joystick speed</string>
+    <string name="setting_pad_style">Pad look</string>
+    <string-array name="joystick_styles">
+        <item>Hairline: thin cross, tiny dot</item>
+        <item>Classic: ring and big knob</item>
+        <item>Thin ring: hairline ring, small dot</item>
+        <item>Dot: just a small dot</item>
+        <item>Travelling dot: the dot moves with the magnifier</item>
+    </string-array>
+    <string name="setting_crosshair">Crosshair</string>
+    <string-array name="crosshair_styles">
+        <item>Open cross: four short lines, empty middle</item>
+        <item>Open cross with dot: four short lines and a dot</item>
+        <item>Full cross: two lines that meet</item>
+        <item>Off: no crosshair</item>
+    </string-array>
+    <string-array name="pad_styles">
+        <item>Hairline: one thin line</item>
+        <item>Boxed: rounded box with arrows</item>
+        <item>Arrows: four thin arrows, no box</item>
+        <item>Invisible: nothing drawn</item>
+    </string-array>
+    <string-array name="joystick_speeds">
+        <item>Slow: magnifier moves 2x your thumb</item>
+        <item>Normal: magnifier moves 3x your thumb</item>
+        <item>Fast: magnifier moves 4x your thumb</item>
+    </string-array>
+    <string name="settings_group_home">Home</string>
+    <string name="settings_group_lens">Magnifier</string>
+    <string name="settings_group_one_hand">Bottom bar</string>
+    <string name="settings_group_pad">Widgets panel</string>
+    <string name="settings_group_app_list">App list</string>
+    <string name="settings_group_launcher">Launcher</string>
+    <string name="tour_skip">Skip</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_start">Start</string>
+    <string name="tour_again">Show the tour again\nNine short pages on the basics, where to change each one, and the permissions</string>
+    <string name="tour_needs_rings">Needs: Usage access to count your phone\'s screen time, and Notification access for the dots on apps with notifications.</string>
+    <string name="tour_needs_pad">Needs: the Accessibility switch, so the line can lock the phone and open notifications. It reads nothing on your screen.</string>
+    <string name="tour_needs_panels">Needs: Usage access for today\'s screen time, and calendar access for your calendar.</string>
+    <string name="tour_needs_home">Needs: calendar access for your next event, and your rough location for the weather.</string>
+    <string name="tour_title_setup">Set it up</string>
+    <string name="tour_body_setup">Tap what you want to use; each opens the right place in Android. Skip any of them.</string>
+    <string name="tour_change_setup">You can do all of this later in Settings too</string>
+    <string name="setup_allow">Allow</string>
+    <string name="setup_done">Done</string>
+    <string name="setup_home">Default home app</string>
+    <string name="setup_home_why">So this launcher opens when you press home</string>
+    <string name="setup_usage">Usage access</string>
+    <string name="setup_usage_why">Usage rings from your phone\'s screen time, and the Today card</string>
+    <string name="setup_notifications">Notification access</string>
+    <string name="setup_notifications_why">Dots on apps with notifications waiting. Nothing is read aloud or sent anywhere</string>
+    <string name="setup_accessibility">Accessibility</string>
+    <string name="setup_accessibility_why">Lets the gesture line lock the phone and open notifications. Reads nothing on your screen</string>
+    <string name="setup_calendar">Calendar</string>
+    <string name="setup_calendar_why">Your next event under the date, and the calendar card</string>
+    <string name="setup_location">Rough location</string>
+    <string name="setup_location_why">The weather beside the date. Only a rough area (about 1 km) is sent to Open-Meteo, the free weather service</string>
+    <string name="tour_title_lens">Every app, one screen</string>
+    <string name="tour_body_lens">Slide your finger over the grid: the apps under it grow, like under a magnifying glass. Lift to open. Slide up onto the clock to cancel.</string>
+    <string name="tour_change_lens">Change it: Settings › Magnifier (how big, how wide)</string>
+    <string name="tour_title_joystick">Reach every corner</string>
+    <string name="tour_body_joystick">Drag in the corner to steer the magnifier with your thumb, all the way to the far top. The crosshair shows where you are. Let go to open, or push up onto the clock to cancel.</string>
+    <string name="tour_change_joystick">Change it: Settings › Bottom bar (joystick look, speed, crosshair)</string>
+    <string name="tour_title_pad">Swipe the line</string>
+    <string name="tour_body_pad">The thin line at the bottom is a gesture pad. Swipe left: your app list. Right: widgets. Down: notifications. Up past the line: lock.</string>
+    <string name="tour_change_pad">Change it: Settings › Bottom bar (layout, pad look, left-handed)</string>
+    <string name="tour_title_rings">Rings show what you use</string>
+    <string name="tour_body_rings">A soft white ring circles the apps you use most: the more you use one, the brighter its ring. It counts the last 14 days, from this launcher or from your phone\'s screen time.</string>
+    <string name="tour_change_rings">Change it: Settings › Home (usage rings, what they count, ring style)</string>
+    <string name="tour_title_pins">Pin what matters</string>
+    <string name="tour_body_pins">In the app list, hold an app: pin it to the top, hide it from home, or jump straight into one of its shortcuts. Pinned apps also fill the Focus row.</string>
+    <string name="tour_change_pins">Change it: hold any app in the app list</string>
+    <string name="tour_art_pinned">PINNED</string>
+    <string name="tour_title_panels">Widgets, your way</string>
+    <string name="tour_body_panels">Swipe right on the line for widgets: today\'s screen time with your week, your calendar, and any app\'s widget. Tap the + to add one.</string>
+    <string name="tour_change_panels">Change it: Settings › Widgets panel</string>
+    <string name="tour_title_home">Your home</string>
+    <string name="tour_body_home">Tap the time for alarms and the date for your calendar. Hold the clock to open settings. Under the date: your next event, alarm or battery, with the weather beside it. Focus hours fade the apps you choose while you work.</string>
+    <string name="tour_change_home">Change it: Settings › Home and Settings › Focus hours</string>
+    <string name="tour_title_yours">Make it yours</string>
+    <string name="tour_art_home_1">tap the time: alarms  ·  tap the date: calendar</string>
+    <string name="tour_art_home_2">hold the clock: settings</string>
+    <string name="tour_body_yours">Pick a home style (Classic, Tray, Editorial, Focus row), light or dark, an accent colour, plain or monochrome icons, and how the joystick, pad and crosshair look. Every choice shows a picture, and search finds any setting.</string>
+    <string name="tour_change_yours">See this again: Settings › Launcher › Show the tour again</string>
+    <string name="widgets_title">Widgets</string>
+    <string name="widgets_empty">No widgets yet. Add your clocks, calendar or anything else your apps offer.</string>
+    <string name="widgets_add">+  Add widget</string>
+    <string name="widgets_options">Widget options</string>
+    <string name="widgets_taller">Taller</string>
+    <string name="widgets_shorter">Shorter</string>
+    <string name="widgets_move_up">Move up</string>
+    <string name="widgets_move_down">Move down</string>
+    <string name="widgets_remove">Remove</string>
+    <string name="setting_halo_style">Usage ring style</string>
+    <string-array name="halo_styles">
+        <item>Gap and glow: dark band, white ring, soft glow</item>
+        <item>Gap: dark band and a white ring</item>
+        <item>Glow: white ring with a soft glow</item>
+        <item>Plain: thin white ring close to the icon</item>
+    </string-array>
+    <string name="setting_bottom_layout">Layout</string>
+    <string name="setting_magnet">Magnetic cursor\nWhen you move the joystick slowly, the cursor is pulled gently onto the nearest app</string>
+    <string name="setting_magnet_strength">Magnet strength</string>
+    <string name="setting_magnet_strength_value">%1$d of 10</string>
+    <string name="setting_split_line">Middle line\nThe thin line between the pad and the joystick</string>
+    <string-array name="joystick_split_styles">
+        <item>Empty: nothing drawn, touch anywhere in the third</item>
+        <item>Dot: a small grey dot in the middle of the third</item>
+        <item>Magnifier dot: a dot shows where the magnifier is while you drag</item>
+    </string-array>
+    <string-array name="bottom_layouts">
+        <item>Separate: a round joystick beside the pad</item>
+        <item>Split: one bar, pad on two thirds, joystick on one third</item>
+    </string-array>
+    <string name="setting_halo_source">Usage ring counts</string>
+    <string-array name="halo_sources">
+        <item>Apps opened from Melancholy Launcher</item>
+        <item>Phone screen time (needs Usage access)</item>
+    </string-array>
+    <string name="halo_source_needs_access">Allow Melancholy Launcher under Usage access, then come back</string>
+    <string name="setting_magnifier_dot">Magnifier dot\nWith the split bar, show a small dot where the magnifier is while you drag</string>
+    <string name="app_list_recents">Recent</string>
+    <string name="app_list_search_web">Search the web for \u201c%1$s\u201d</string>
+    <string name="app_list_search_store">Search Play Store for \u201c%1$s\u201d</string>
+    <string name="setting_search_bottom">Search at the bottom\nThe app list search box sits low, near your thumb and the keyboard</string>
+    <string name="setting_auto_open">Open on a single match\nWhen only one app matches your search, it opens by itself after a short pause</string>
+    <string name="setting_today_card">Today card\nToday\'s screen time and your top three apps, at the top of the widgets panel (needs Usage access)</string>
+    <string name="today_label">Today</string>
+    <string name="today_on_screen">on screen</string>
+    <string name="setting_recents">Recent apps\nYour last four apps at the top of the app list</string>
+    <string name="setting_new_apps">New apps\nApps you installed in the last 24 hours sit at the very top of the app list for one day, so new apps are easy to try</string>
+    <string name="app_list_new">New · shown for a day</string>
+    <string name="setting_notification_dots">Notification dots\nA small dot on apps with notifications waiting. Needs Notification access</string>
+    <string name="notification_dots_needs_access">Allow Melancholy Launcher under Notification access, then come back</string>
+    <string name="setting_flick_cancel">Flick to cancel\nIf your finger is still moving fast when you lift it, nothing opens</string>
+    <string name="setting_clear_usage">Clear usage history\nForget which apps you opened from Melancholy Launcher (rings, recents, open-count sort)</string>
+    <string name="clear_usage_title">Clear usage history?</string>
+    <string name="clear_usage_body">Melancholy Launcher forgets every app you opened through it: usage rings, recent apps and the open-count order start fresh. Android\'s own screen time is not changed.</string>
+    <string name="clear_usage_done">Usage history cleared</string>
+    <string name="setting_icon_style">Icon style</string>
+    <string-array name="icon_styles">
+        <item>Original colours</item>
+        <item>Monochrome: off-white glyphs on graphite</item>
+    </string-array>
+    <string name="setting_clock_subtitle">Under the date</string>
+    <string-array name="clock_subtitles">
+        <item>Nothing</item>
+        <item>Next alarm</item>
+        <item>Battery</item>
+        <item>Second time zone</item>
+        <item>Next event</item>
+    </string-array>
+    <string name="settings_group_focus">Focus hours</string>
+    <string name="setting_focus">Focus hours\nThe apps you choose fade out of home during these hours. They still open if you go for them</string>
+    <string name="setting_focus_from">From</string>
+    <string name="setting_focus_until">Until</string>
+    <string name="setting_focus_apps">Apps that fade</string>
+    <string name="setting_focus_apps_none">None yet: tap to choose</string>
+    <string name="setting_focus_row_size">Focus row icon size</string>
+    <string-array name="focus_row_sizes">
+        <item>Small</item>
+        <item>Medium</item>
+        <item>Large</item>
+        <item>Extra large</item>
+    </string-array>
+    <string name="setting_last_row">Last row</string>
+    <string-array name="last_rows">
+        <item>Left: leftover apps start at the left</item>
+        <item>Centre: leftover apps sit in the middle</item>
+        <item>Right: leftover apps end at the right</item>
+    </string-array>
+    <string name="setting_calendar_card">Calendar card\nThis month and your next events, under Today (needs calendar access)</string>
+    <string name="calendar_label">Calendar</string>
+    <string name="today_needs_access">Tap to see today\'s screen time and your week here. Melancholy Launcher needs Usage access for it.</string>
+    <string name="card_remove">Remove this card</string>
+    <string name="card_removed">Removed. Bring it back with the + at the top.</string>
+    <string name="widgets_add_today">Today card</string>
+    <string name="widgets_add_calendar">Calendar card</string>
+    <string name="widgets_add_app">A widget from an app…</string>
+    <string name="calendar_needs_access">Tap to show your calendar here. Melancholy Launcher needs calendar access for it.</string>
+    <string name="calendar_nothing">Nothing planned</string>
+    <string name="calendar_today">Today</string>
+    <string name="calendar_all_day">all day</string>
+    <string name="setting_weather">Weather</string>
+    <string-array name="weather_modes">
+        <item>Off</item>
+        <item>On the date line: 24° Clear</item>
+        <item>Its own line: now, high and low, next rain</item>
+    </string-array>
+    <string name="weather_needs_location">Weather needs your rough location</string>
+    <string name="today_usual">Your usual day: %1$s</string>
+    <string name="clock_event_no_access">Calendar access is off</string>
+    <string name="clock_event_none">No events this week</string>
+    <string name="clock_event_untitled">Event</string>
+    <string name="clock_event_today">today</string>
+    <string name="clock_event_tomorrow">Tomorrow</string>
+    <string name="clock_event_now">now</string>
+    <string name="setting_second_zone">Second time zone</string>
+    <string-array name="second_zones">
+        <item>London</item>
+        <item>New York</item>
+        <item>Los Angeles</item>
+        <item>Dubai</item>
+        <item>Dhaka</item>
+        <item>Kolkata</item>
+        <item>Singapore</item>
+        <item>Tokyo</item>
+        <item>Sydney</item>
+        <item>Berlin</item>
+        <item>Toronto</item>
+        <item>UTC</item>
+    </string-array>
+    <string-array name="second_zone_ids" translatable="false">
+        <item>Europe/London</item>
+        <item>America/New_York</item>
+        <item>America/Los_Angeles</item>
+        <item>Asia/Dubai</item>
+        <item>Asia/Dhaka</item>
+        <item>Asia/Kolkata</item>
+        <item>Asia/Singapore</item>
+        <item>Asia/Tokyo</item>
+        <item>Australia/Sydney</item>
+        <item>Europe/Berlin</item>
+        <item>America/Toronto</item>
+        <item>UTC</item>
+    </string-array>
+    <string name="clock_next_alarm">Alarm %1$s</string>
+    <string name="clock_no_alarm">No alarm set</string>
+    <string name="clock_battery">Battery %1$d%%</string>
+    <string name="clock_battery_charging">Battery %1$d%%, charging</string>
+    <string-array name="accent_names">
+        <item>Terracotta</item>
+        <item>Sand</item>
+        <item>Sage</item>
+        <item>Slate</item>
+        <item>Off-white</item>
+    </string-array>
+    <string-array name="accent_colors" translatable="false">
+        <item>#FFE0643A</item>
+        <item>#FFC9A26B</item>
+        <item>#FF8FA98B</item>
+        <item>#FF8A9BB0</item>
+        <item>#FFF5F5F7</item>
+    </string-array>
+    <string name="setting_backup">Back up settings\nSave settings, pinned and hidden apps and usage history to a file you choose</string>
+    <string name="setting_restore">Restore settings\nLoad a Melancholy Launcher backup file. Widgets have to be added again</string>
+    <string name="backup_done">Backup saved</string>
+    <string name="backup_failed">Could not save the backup</string>
+    <string name="restore_done">Settings restored</string>
+    <string name="restore_failed">That file is not a Melancholy Launcher backup</string>
+    <string name="settings_reset_section">Reset</string>
+    <string name="settings_reset_section_title">Reset %1$s?</string>
+    <string name="settings_reset_section_body">Every setting in this section goes back to its default.</string>
+    <string name="pad_release_or_hold">release, or hold to search</string>
+    <string name="app_list_hide">Hide from home</string>
+    <string name="app_list_hidden">%1$s hidden</string>
+    <string name="app_list_undo">Undo</string>
+    <string name="setting_home_style">Home style</string>
+    <string-array name="home_styles">
+        <item>Classic: centred clock, open grid</item>
+        <item>Tray: the grid sits on a soft graphite tray</item>
+        <item>Editorial: big clock on the left, details beside it</item>
+        <item>Focus row: four favourites above the line</item>
+    </string-array>
+    <string name="home_clock_description">Clock. Tap the time for alarms, the date for your calendar. Long-press for Melancholy Launcher settings.</string>
+    <string name="setting_show_clock">Clock\nTime and date at the top of the home screen. Tap it to open alarms</string>
+    <string name="setting_usage_rings">Usage rings\nA white ring around the apps you opened most in the last 14 days</string>
+    <string name="activity_title_about">About</string>
+    <string name="activity_title_arranger">Order &amp; Visibility</string>
+    <string name="activity_title_settings">Settings</string>
+    <string name="activity_title_apps">Apps</string>
+
+    <!-- Tab Strings -->
+    <string name="tab_lens">Magnifier</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_settings">Launcher</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_none">No setting matches that</string>
+    <string name="settings_search_hidden">That setting shows once the switch above it is on</string>
+
+    <!-- Settings Strings -->
+    <string name="setting_lens_diameter">Magnifier size</string>
+    <string name="setting_min_icon_size">Icon size</string>
+    <string name="setting_distortion_factor">Magnify strength</string>
+    <string name="setting_scale_factor">Extra size for the app under your finger</string>
+    <string name="setting_animation_time">Open and close time</string>
+    <string name="setting_vibrate_app_hover">Vibrate on app hover\nA small tick each time the magnifier moves onto a new app</string>
+    <string name="setting_vibrate_app_launch">Vibrate on app launch\nA tick when you lift your finger to open an app</string>
+    <string name="setting_show_name_app_hover">Show name on app hover\nThe name of the app under your finger appears above it</string>
+    <string name="setting_show_touch_selection">Show touch circle\nA ring in the highlight colour where your finger is</string>
+    <string name="setting_show_new_app_tag">New app dot\nA dot under apps installed in the last 12 hours that you have not opened yet</string>
+    <string name="setting_background_color">Background colour</string>
+    <string name="setting_highlight_color">Highlight colour</string>
+    <string name="setting_icon_pack">Icon pack</string>
+    <string name="setting_home_launcher">Default home app</string>
+    <string name="setting_night_mode">Light or dark (settings and panels)</string>
+    <string name="setting_background">Background</string>
+    <string name="setting_default_icon_pack">Default icons</string>
+    <string name="setting_default_sort_selected">@string/setting_sort_type_label_ascending</string>
+    <string name="setting_sort_type_label_ascending">Name, A to Z</string>
+    <string name="setting_sort_type_label_descending">Name, Z to A</string>
+    <string name="setting_sort_type_install_date_ascending">Newest first</string>
+    <string name="setting_sort_type_install_date_descending">Oldest first</string>
+    <string name="setting_sort_type_open_count_ascending">Most opened</string>
+    <string name="setting_sort_type_open_count_descending">Least opened</string>
+    <string name="setting_sort_type_thumb_reach">Thumb reach (most used near your thumb)</string>
+    <string name="setting_sort_type_icon_color_ascending">Icon colour, light to dark</string>
+    <string name="setting_sort_type_icon_color_descending">Icon colour, dark to light</string>
+    <string name="setting_app_arranger">@string/activity_title_arranger</string>
+    <string name="setting_sort_apps">App order</string>
+
+    <!-- Menu Strings -->
+    <string name="menu_title_about">About</string>
+    <string name="menu_title_reset_defaults">Reset Default Settings</string>
+    <string name="menu_title_change_home_launcher">Change Home Launcher</string>
+    <string name="menu_title_show_apps">Show Apps</string>
+    <string name="menu_app_open"><b>Open</b></string>
+    <string name="menu_app_info">App Info</string>
+    <string name="menu_app_uninstall">Uninstall</string>
+
+    <!-- Error Strings -->
+    <string name="error_app_not_found">App Not Found</string>
+    <string name="error_too_many_apps">Failed to Load Apps</string>
+
+    <!-- Progress Strings -->
+    <string name="progress_loading_apps">Loading Apps</string>
+    <string name="progress_loading_icons">Loading Icons</string>
+
+    <!-- Feedback Strings -->
+    <string name="snackbar_reset_successful">Values Reset To Default</string>
+
+    <!-- About Strings -->
+    <string name="about"><![CDATA[Melancholy Launcher is made for one thumb: every app on one screen, a magnifier to pick them, a joystick to reach the far corners and a gesture pad for your app list, widgets, notifications and lock.<br><br>Every feature can be switched off in Settings.<br><br>Melancholy Launcher is built on open-source work by Nick Rout and Rish Bhardwaj, licensed under Apache 2.0. The magnifier follows the Graphical Fisheye Views method by Manojit Sarkar and Marc H. Brown (1993).<br><br>Source: <a href="https://github.com/yaqzans/melancholy-launcher">github.com/yaqzans/melancholy-launcher</a>]]></string>
+    <string name="title_activity_main">MainActivity</string>
+
+    <!-- PRO strings -->
+    <string name="pro">PRO</string>
+    <string name="get_pro">Melancholy Launcher</string>
+
+</resources>

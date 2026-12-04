@@ -1,0 +1,837 @@
+package nickrout.lenslauncher.ui;
+
+import android.annotation.TargetApi;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.os.Build;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.DialogInterface;
+import android.os.Bundle;
+import android.widget.TextView;
+import androidx.appcompat.app.AlertDialog;
+import android.provider.AlarmClock;
+import android.widget.Toast;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+
+import java.util.ArrayList;
+import java.util.Observable;
+import java.util.Observer;
+
+import butterknife.BindView;
+import butterknife.ButterKnife;
+import nickrout.lenslauncher.R;
+import nickrout.lenslauncher.background.BackgroundChangedObservable;
+import nickrout.lenslauncher.background.NightModeObservable;
+import nickrout.lenslauncher.background.VisibilityChangedObservable;
+import nickrout.lenslauncher.model.App;
+import nickrout.lenslauncher.model.AppPersistent;
+import nickrout.lenslauncher.AppsSingleton;
+import nickrout.lenslauncher.background.LoadedObservable;
+import nickrout.lenslauncher.LensLauncherApplication;
+import nickrout.lenslauncher.util.Settings;
+import nickrout.lenslauncher.background.PollexAccessibilityService;
+
+/**
+ * Created by nickrout on 2016/04/02.
+ */
+public class HomeActivity extends BaseActivity implements Observer {
+
+    private final static String TAG = "HomeActivity";
+
+    @BindView(R.id.lens_view_apps)
+    LensView mLensView;
+
+    @BindView(R.id.clock_home)
+    View mClock;
+
+    @BindView(R.id.pad_home)
+    GesturePadView mPad;
+
+    @BindView(R.id.pad_label)
+    TextView mPadLabel;
+
+    @BindView(R.id.clock_home_meta)
+    android.widget.LinearLayout mClockMeta;
+
+    @BindView(R.id.clock_divider)
+    View mClockDivider;
+
+    @BindView(R.id.focus_row)
+    android.widget.LinearLayout mFocusRow;
+
+    @BindView(R.id.clock_home_extra)
+    TextView mClockExtra;
+
+    @BindView(R.id.clock_home_zone)
+    android.widget.TextClock mClockZone;
+
+    @BindView(R.id.joystick_home)
+    JoystickView mJoystick;
+
+    @BindView(R.id.progress_home)
+    View mProgress;
+
+    @BindView(R.id.scrim_top)
+    View mScrimTop;
+
+    @BindView(R.id.scrim_bottom)
+    View mScrimBottom;
+
+    @BindView(R.id.clock_home_time)
+    TextView mClockTime;
+
+    @BindView(R.id.clock_home_date)
+    TextView mClockDate;
+
+    @BindView(R.id.clock_home_weather)
+    TextView mClockWeather;
+
+    @BindView(R.id.clock_home_weather_line)
+    TextView mClockWeatherLine;
+
+    private PackageManager mPackageManager;
+    private ArrayList<App> mApps;
+    private ArrayList<Bitmap> mAppIcons;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_home);
+        ButterKnife.bind(this);
+        mPackageManager = getPackageManager();
+        mLensView.setPackageManager(mPackageManager);
+        setupClock();
+        nickrout.lenslauncher.util.NotificationDots.addListener(mDotsChanged);
+        listenForWallpaperChanges();
+        // Back on the home screen does nothing (predictive back skips onBackPressed on Android 16)
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+            }
+        });
+
+        mLensView.setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        assignApps(AppsSingleton.getInstance().getApps(), AppsSingleton.getInstance().getAppIcons());
+        LoadedObservable.getInstance().addObserver(this);
+        VisibilityChangedObservable.getInstance().addObserver(this);
+        BackgroundChangedObservable.getInstance().addObserver(this);
+        NightModeObservable.getInstance().addObserver(this);
+    }
+
+    private void setupClock() {
+        mClock.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent event) {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start();
+                } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                        || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
+                }
+                return false; // keep the normal click
+            }
+        });
+        mClock.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                Intent alarms = new Intent(AlarmClock.ACTION_SHOW_ALARMS);
+                alarms.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    startActivity(alarms);
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(HomeActivity.this, R.string.error_app_not_found, Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        // the date opens the calendar; long-press anywhere on the clock opens Pollex settings
+        mClockDate.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                Intent calendar = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR);
+                calendar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    startActivity(calendar);
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(HomeActivity.this, R.string.error_app_not_found, Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        View.OnLongClickListener openSettings = new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View view) {
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                startActivity(new Intent(HomeActivity.this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_PAGE, 2));
+                overridePendingTransition(R.anim.fade_in, R.anim.home_recede);
+                return true;
+            }
+        };
+        mClock.setOnLongClickListener(openSettings);
+        mClockDate.setOnLongClickListener(openSettings);
+        // The grid starts just under the clock; recomputed whenever the clock is laid out.
+        mClock.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                updateGridTop();
+            }
+        });
+        mLensView.setLensListener(new LensView.LensListener() {
+            @Override
+            public void onLensProgress(float progress) {
+                mClock.setAlpha(1f - progress);
+                // the joystick stays visible while the thumb is on it; it fades for finger zooming
+                mJoystick.setAlpha(mJoystick.isActive() ? 1f : 1f - progress);
+                mPad.setAlpha(1f - progress);
+                mClockDivider.setAlpha(1f - progress); // home styles: editorial line and focus row fade too
+                mFocusRow.setAlpha(1f - progress);
+            }
+        });
+        mJoystick.setLensView(mLensView);
+        setupPad();
+        mJoystick.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                updateGridBottom();
+            }
+        });
+        applyClockSetting();
+    }
+
+    private void updateGridBottom() {
+        int top = Integer.MAX_VALUE;
+        if (mFocusRow.getVisibility() == View.VISIBLE && mFocusRow.getTop() > 0) top = Math.min(top, mFocusRow.getTop());
+        if (mJoystick.getVisibility() == View.VISIBLE) top = Math.min(top, mJoystick.getTop());
+        if (mPad.getVisibility() == View.VISIBLE) top = Math.min(top, mPad.getTop());
+        if (top != Integer.MAX_VALUE && mLensView.getHeight() > 0 && top > 0) {
+            mLensView.setGridBottomReserve(mLensView.getHeight() - top
+                    + getResources().getDimension(R.dimen.home_joystick_grid_gap));
+        } else {
+            mLensView.setGridBottomReserve(0f);
+        }
+    }
+
+    private void setupPad() {
+        mFocusRow.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                updateGridBottom();
+            }
+        });
+        mPad.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                updateGridBottom();
+            }
+        });
+        mPad.setListener(new GesturePadView.Listener() {
+            @Override
+            public void onGestureProgress(GesturePadView.Action action, boolean armed) {
+                showPadLabel(action, armed);
+            }
+
+            @Override
+            public void onGesture(GesturePadView.Action action) {
+                runPadAction(action);
+            }
+
+            @Override
+            public void onAppListHold() {
+                startActivity(new Intent(HomeActivity.this, AppListActivity.class).putExtra(AppListActivity.EXTRA_SEARCH, true));
+                overridePendingTransition(R.anim.panel_enter_from_right, R.anim.home_recede);
+            }
+        });
+    }
+
+    private void showPadLabel(GesturePadView.Action action, boolean armed) {
+        if (action == null) {
+            mPadLabel.setVisibility(View.INVISIBLE);
+            return;
+        }
+        int name;
+        switch (action) {
+            case APP_LIST: name = R.string.pad_app_list; break;
+            case WIDGETS: name = R.string.pad_widgets; break;
+            case NOTIFICATIONS: name = R.string.pad_notifications; break;
+            default: name = R.string.pad_lock; break;
+        }
+        String hint = getString(armed
+                ? (action == GesturePadView.Action.APP_LIST ? R.string.pad_release_or_hold : R.string.pad_release)
+                : R.string.pad_keep_going);
+        mPadLabel.setText(getString(name) + "  \u00b7  " + hint);
+        mPadLabel.setAlpha(armed ? 1f : 0.7f);
+        if (mPadLabel.getVisibility() != View.VISIBLE) {
+            mPadLabel.setScaleX(0.9f);
+            mPadLabel.setScaleY(0.9f);
+            mPadLabel.animate().scaleX(1f).scaleY(1f).setDuration(160)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
+        mPadLabel.setVisibility(View.VISIBLE);
+        mPadLabel.post(new Runnable() {
+            @Override
+            public void run() {
+                mPadLabel.setX(mPad.getX() + (mPad.getWidth() - mPadLabel.getWidth()) / 2f);
+                mPadLabel.setY(mPad.getY() - mPadLabel.getHeight()
+                        - getResources().getDimension(R.dimen.home_pad_label_gap));
+            }
+        });
+    }
+
+    private static final String KEY_PAD_USES = "pad_uses"; // how often the pad was used (for the first-use hint)
+
+    private void runPadAction(GesturePadView.Action action) {
+        mSettings.save(KEY_PAD_USES, mSettings.getInt(KEY_PAD_USES, 0) + 1);
+        if (mSettings.getBoolean(Settings.KEY_PAD_HAPTICS)) {
+            mPad.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+        }
+        switch (action) {
+            case APP_LIST: {
+                startActivity(new Intent(this, AppListActivity.class));
+                overridePendingTransition(R.anim.panel_enter_from_right, R.anim.home_recede);
+                break;
+            }
+            case WIDGETS:
+                startActivity(new Intent(this, WidgetsActivity.class));
+                overridePendingTransition(R.anim.panel_enter_from_left, R.anim.home_recede);
+                break;
+            case NOTIFICATIONS:
+                if (!PollexAccessibilityService.openNotifications() && !expandNotificationsFallback()) {
+                    askForAccessibility();
+                }
+                break;
+            case LOCK:
+                if (!PollexAccessibilityService.lockScreen()) {
+                    askForAccessibility();
+                }
+                break;
+        }
+    }
+
+    // Works on many phones without Accessibility (hidden API, EXPAND_STATUS_BAR permission).
+    private boolean expandNotificationsFallback() {
+        try {
+            Object statusBar = getSystemService("statusbar");
+            statusBar.getClass().getMethod("expandNotificationsPanel").invoke(statusBar);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void askForAccessibility() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.pad_needs_accessibility_title)
+                .setMessage(R.string.pad_needs_accessibility_body)
+                .setPositiveButton(R.string.pad_open_settings, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        Intent intent = new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(intent);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    // Left-hand mode swaps the joystick and the pad.
+    private void applyBottomControls() {
+        boolean leftHanded = mSettings.getBoolean(Settings.KEY_LEFT_HANDED);
+        boolean joystickOn = mSettings.getBoolean(Settings.KEY_JOYSTICK);
+        boolean padOn = mSettings.getBoolean(Settings.KEY_GESTURE_PAD);
+        int edge = (int) getResources().getDimension(R.dimen.home_joystick_margin);
+        int besideJoystick = joystickOn
+                ? edge + (int) getResources().getDimension(R.dimen.home_joystick_size)
+                    + (int) getResources().getDimension(R.dimen.home_pad_gap)
+                : edge;
+
+        android.widget.FrameLayout.LayoutParams jp = (android.widget.FrameLayout.LayoutParams) mJoystick.getLayoutParams();
+        jp.gravity = android.view.Gravity.BOTTOM | (leftHanded ? android.view.Gravity.START : android.view.Gravity.END);
+        jp.setMarginStart(leftHanded ? edge : 0);
+        jp.setMarginEnd(leftHanded ? 0 : edge);
+        mJoystick.setLayoutParams(jp);
+
+        android.widget.FrameLayout.LayoutParams pp = (android.widget.FrameLayout.LayoutParams) mPad.getLayoutParams();
+        pp.setMarginStart(leftHanded ? besideJoystick : edge);
+        pp.setMarginEnd(leftHanded ? edge : besideJoystick);
+        mPad.setLayoutParams(pp);
+        mPad.setVisibility(padOn ? View.VISIBLE : View.GONE);
+        mPad.setStyle(GesturePadView.Style.values()[Math.max(0, Math.min(GesturePadView.Style.values().length - 1,
+                mSettings.getInt(Settings.KEY_PAD_STYLE, Settings.DEFAULT_PAD_STYLE)))]);
+        mJoystick.setStyle(JoystickView.styleFromIndex(mSettings.getInt(Settings.KEY_JOYSTICK_STYLE, Settings.DEFAULT_JOYSTICK_STYLE)));
+        int speed = mSettings.getInt(Settings.KEY_JOYSTICK_SPEED, Settings.DEFAULT_JOYSTICK_SPEED);
+        mJoystick.setGain(speed == 0 ? 2f : speed == 2 ? 4f : 3f);
+        mPad.setHapticsEnabled(mSettings.getBoolean(Settings.KEY_PAD_HAPTICS));
+
+        // Split bottom bar [ ][ ] | [ ]: pad = two thirds, joystick = one third. Each part keeps its place and switches
+        // on and off by itself (Settings > Bottom bar): an empty third stays empty, the middle line is its own switch.
+        if (mSettings.getInt(Settings.KEY_BOTTOM_LAYOUT, Settings.DEFAULT_BOTTOM_LAYOUT) == 1) {
+            int usable = getResources().getDisplayMetrics().widthPixels - 2 * edge;
+            int third = usable / 3;
+            jp.width = third;
+            mJoystick.setLayoutParams(jp);
+            pp.setMarginStart(leftHanded ? edge + third : edge);
+            pp.setMarginEnd(leftHanded ? edge : edge + third);
+            mPad.setLayoutParams(pp);
+            mJoystick.setStyle(JoystickView.Style.ZONE);
+            mJoystick.setDividerOnRight(leftHanded);
+            mJoystick.setShowDivider(mSettings.getBoolean(Settings.KEY_SPLIT_LINE));
+            mJoystick.setInert(!joystickOn);
+            mJoystick.setShowZoneDot(joystickOn && mSettings.getBoolean(Settings.KEY_MAGNIFIER_DOT));
+            mJoystick.setShowRestDot(joystickOn && mSettings.getBoolean(Settings.KEY_ZONE_DOT));
+            mJoystick.setVisibility(View.VISIBLE); // holds the middle line even with the joystick off
+        } else {
+            jp.width = (int) getResources().getDimension(R.dimen.home_joystick_size);
+            mJoystick.setLayoutParams(jp);
+            mJoystick.setShowDivider(true);
+            mJoystick.setInert(false);
+            mJoystick.setVisibility(joystickOn ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    // Legible on any wallpaper: graphite ink on light wallpapers, off-white on dark ones, soft scrims top and bottom.
+    private Boolean mLightWallpaper = null;
+    private boolean mLightPageApplied = false; // part of the cache key: the scrims depend on the page too
+    private Object mWallpaperListener; // WallpaperManager.OnColorsChangedListener on Android 8.1+
+
+    private void applyInk() {
+        // Light mode (Settings > Light or dark): the home page takes the panels' warm colour, so every screen matches
+        boolean lightPage = getResources().getBoolean(R.bool.panelLightBars);
+        int page = lightPage ? androidx.core.content.ContextCompat.getColor(this, R.color.panelBg) : 0;
+        mLensView.setPageColor(page);
+        // the whole window, not just the grid view, so no wallpaper shows at the top and bottom edges
+        getWindow().getDecorView().setBackgroundColor(page);
+        boolean light = lightPage || nickrout.lenslauncher.util.Ink.isLightWallpaper(this);
+        if (mLightWallpaper != null && mLightWallpaper == light && mLightPageApplied == lightPage) {
+            return;
+        }
+        mLightWallpaper = light;
+        mLightPageApplied = lightPage;
+        int ink = nickrout.lenslauncher.util.Ink.inkFor(light);
+        int soft = (ink & 0x00FFFFFF) | 0xC8000000; // date and the line under it: a little quieter
+        int shadow = light ? 0x55FFFFFF : 0x66000000;
+        mClockTime.setTextColor(ink);
+        mClockTime.setShadowLayer(8f, 0f, 0f, shadow);
+        for (TextView t : new TextView[]{mClockDate, mClockExtra, mClockZone, mClockWeather, mClockWeatherLine}) {
+            t.setTextColor(soft);
+            t.setShadowLayer(6f, 0f, 0f, shadow);
+        }
+        mPad.setInk(ink);
+        mJoystick.setInk(ink);
+        mLensView.setLightWallpaper(light);
+        int scrim = lightPage ? 0x00000000 : light ? 0x47FFFFFF : 0x47000000; // a solid page needs no scrims
+        mScrimTop.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{scrim, 0x00000000}));
+        mScrimBottom.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, new int[]{scrim, 0x00000000}));
+        androidx.core.view.WindowInsetsControllerCompat bars =
+                androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        bars.setAppearanceLightStatusBars(light);
+        bars.setAppearanceLightNavigationBars(light);
+    }
+
+    private void listenForWallpaperChanges() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            android.app.WallpaperManager.OnColorsChangedListener l = new android.app.WallpaperManager.OnColorsChangedListener() {
+                @Override
+                public void onColorsChanged(android.app.WallpaperColors colors, int which) {
+                    mLightWallpaper = null;
+                    applyInk();
+                }
+            };
+            android.app.WallpaperManager.getInstance(this).addOnColorsChangedListener(l, new android.os.Handler(android.os.Looper.getMainLooper()));
+            mWallpaperListener = l;
+        }
+    }
+
+    // the line under the date: next alarm, battery, or a second time zone (Settings > Home > Under the date)
+    private final android.content.BroadcastReceiver mBatteryReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, Intent intent) {
+            showBattery(intent);
+        }
+    };
+    private boolean mBatteryRegistered = false;
+
+    private void applyClockSubtitle() {
+        int mode = mSettings.getInt(Settings.KEY_CLOCK_SUBTITLE, Settings.DEFAULT_CLOCK_SUBTITLE);
+        mClockExtra.setVisibility(mode == 1 || mode == 2 || mode == 4 ? View.VISIBLE : View.GONE);
+        mClockZone.setVisibility(mode == 3 ? View.VISIBLE : View.GONE);
+        if (mBatteryRegistered && mode != 2) {
+            unregisterReceiver(mBatteryReceiver);
+            mBatteryRegistered = false;
+        }
+        if (mode == 1) {
+            android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+            android.app.AlarmManager.AlarmClockInfo next = am == null ? null : am.getNextAlarmClock();
+            if (next == null) {
+                mClockExtra.setText(R.string.clock_no_alarm);
+            } else {
+                String when = android.text.format.DateFormat.format(
+                        android.text.format.DateFormat.is24HourFormat(this) ? "EEE H:mm" : "EEE h:mm a",
+                        next.getTriggerTime()).toString();
+                mClockExtra.setText(getString(R.string.clock_next_alarm, when));
+            }
+        } else if (mode == 2) {
+            if (!mBatteryRegistered) {
+                Intent sticky = registerReceiver(mBatteryReceiver,
+                        new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                mBatteryRegistered = true;
+                if (sticky != null) {
+                    showBattery(sticky);
+                }
+            }
+        } else if (mode == 4) {
+            // calendar read off the main thread; the line keeps its old text until the new one is ready
+            final android.content.Context app = getApplicationContext();
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    final String line = nickrout.lenslauncher.util.NextEvent.line(app);
+                    mClockExtra.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mSettings.getInt(Settings.KEY_CLOCK_SUBTITLE, Settings.DEFAULT_CLOCK_SUBTITLE) == 4) {
+                                mClockExtra.setText(line);
+                            }
+                        }
+                    });
+                }
+            }, "next-event").start();
+        } else if (mode == 3) {
+            String[] ids = getResources().getStringArray(R.array.second_zone_ids);
+            String[] names = getResources().getStringArray(R.array.second_zones);
+            int i = Math.max(0, Math.min(ids.length - 1, mSettings.getInt(Settings.KEY_SECOND_ZONE, Settings.DEFAULT_SECOND_ZONE)));
+            mClockZone.setTimeZone(ids[i]);
+            String quoted = "'" + names[i].replace("'", "''") + "'  ";
+            mClockZone.setFormat12Hour(quoted + "h:mm a");
+            mClockZone.setFormat24Hour(quoted + "H:mm");
+        }
+    }
+
+    // Weather (Settings > Home > Weather): the last answer at once, then a refresh in the background if it is old
+    private void applyWeather() {
+        final int mode = mSettings.getInt(Settings.KEY_WEATHER, Settings.DEFAULT_WEATHER);
+        if (mode == 0 || !nickrout.lenslauncher.util.Weather.hasLocation(this)) {
+            mClockWeather.setVisibility(View.GONE);
+            mClockWeatherLine.setVisibility(View.GONE);
+            return;
+        }
+        showWeather(mode);
+        final android.content.Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (nickrout.lenslauncher.util.Weather.refresh(app)) {
+                    mClockWeather.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            showWeather(mSettings.getInt(Settings.KEY_WEATHER, Settings.DEFAULT_WEATHER));
+                        }
+                    });
+                }
+            }
+        }, "weather").start();
+    }
+
+    private void showWeather(int mode) {
+        nickrout.lenslauncher.util.Weather.Now now = nickrout.lenslauncher.util.Weather.cached(this);
+        boolean has = now != null && mode != 0;
+        mClockWeather.setVisibility(has && mode == 1 ? View.VISIBLE : View.GONE);
+        mClockWeatherLine.setVisibility(has && mode == 2 ? View.VISIBLE : View.GONE);
+        if (!has) {
+            return;
+        }
+        mClockWeather.setText("  ·  " + nickrout.lenslauncher.util.Weather.shortText(now));
+        mClockWeatherLine.setText(nickrout.lenslauncher.util.Weather.longText(now));
+    }
+
+    private void showBattery(Intent intent) {
+        int level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+        int scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+        int status = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+        if (level < 0 || scale <= 0) {
+            return;
+        }
+        int pct = Math.round(100f * level / scale);
+        boolean charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING
+                || status == android.os.BatteryManager.BATTERY_STATUS_FULL;
+        mClockExtra.setText(getString(charging ? R.string.clock_battery_charging : R.string.clock_battery, pct));
+    }
+
+    // Home style: classic / tray / editorial / focus row (Settings > Home > Home style)
+    private int mHomeStyle = -1;
+
+    private void applyHomeStyle() {
+        int style = mSettings.getInt(Settings.KEY_HOME_STYLE, Settings.DEFAULT_HOME_STYLE);
+        mLensView.setTray(style == 1);
+        boolean editorial = style == 2;
+        android.widget.LinearLayout clock = (android.widget.LinearLayout) mClock;
+        clock.setOrientation(editorial ? android.widget.LinearLayout.HORIZONTAL : android.widget.LinearLayout.VERTICAL);
+        clock.setGravity(editorial ? android.view.Gravity.CENTER_VERTICAL : android.view.Gravity.CENTER_HORIZONTAL);
+        android.widget.FrameLayout.LayoutParams cp = (android.widget.FrameLayout.LayoutParams) mClock.getLayoutParams();
+        cp.gravity = android.view.Gravity.TOP | (editorial ? android.view.Gravity.START : android.view.Gravity.CENTER_HORIZONTAL);
+        mClock.setLayoutParams(cp);
+        mClockTime.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(
+                editorial ? R.dimen.home_clock_time_size_editorial : R.dimen.home_clock_time_size));
+        mClockTime.setLetterSpacing(editorial ? -0.04f : -0.02f);
+        mClockMeta.setGravity(editorial ? android.view.Gravity.START : android.view.Gravity.CENTER_HORIZONTAL);
+        android.widget.LinearLayout.LayoutParams mp = (android.widget.LinearLayout.LayoutParams) mClockMeta.getLayoutParams();
+        mp.setMarginStart(editorial ? (int) (18 * getResources().getDisplayMetrics().density) : 0);
+        mClockMeta.setLayoutParams(mp);
+        mClockDivider.setVisibility(editorial && mClock.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
+        mFocusRow.setVisibility(style == 3 ? View.VISIBLE : View.GONE);
+        if (style == 3) {
+            // sits just above the bottom controls (set here so it is right even before the apps have loaded)
+            android.widget.FrameLayout.LayoutParams fp = (android.widget.FrameLayout.LayoutParams) mFocusRow.getLayoutParams();
+            fp.bottomMargin = (int) (getResources().getDimension(R.dimen.home_joystick_margin_bottom)
+                    + getResources().getDimension(R.dimen.home_joystick_size) + 10 * getResources().getDisplayMetrics().density);
+            mFocusRow.setLayoutParams(fp);
+            fillFocusRow();
+        }
+        if (style != mHomeStyle) {
+            mHomeStyle = style;
+            mClock.requestLayout();
+        }
+    }
+
+    // four favourites: pinned apps first, then the most recent ones
+    private void fillFocusRow() {
+        mFocusRow.removeAllViews();
+        if (mApps == null || mAppIcons == null) {
+            return;
+        }
+        java.util.LinkedHashSet<String> wanted = new java.util.LinkedHashSet<>(PinStore.pinned(this));
+        wanted.addAll(nickrout.lenslauncher.util.UsageTracker.recentIdentifiers(8));
+        float d = getResources().getDisplayMetrics().density;
+        int[] sizes = {36, 44, 52, 60}; // Settings > Home > Focus row icon size
+        int size = sizes[Math.max(0, Math.min(3, mSettings.getInt(Settings.KEY_FOCUS_ROW_SIZE, Settings.DEFAULT_FOCUS_ROW_SIZE)))];
+        int gap = size >= 60 ? 10 : 14; // four extra large icons still fit a narrow phone
+        android.view.ViewGroup.LayoutParams rowLp = mFocusRow.getLayoutParams();
+        rowLp.height = (int) ((size + 12) * d);
+        mFocusRow.setLayoutParams(rowLp);
+        int added = 0;
+        for (String id : wanted) {
+            if (added == 4 || id.startsWith(getPackageName() + "-")) {
+                continue;
+            }
+            for (int i = 0; i < mApps.size() && i < mAppIcons.size(); i++) {
+                final App app = mApps.get(i);
+                if (!id.equals(AppPersistent.generateIdentifier(app.getPackageName().toString(), app.getName().toString()))) {
+                    continue;
+                }
+                android.widget.ImageView icon = new android.widget.ImageView(this);
+                icon.setImageBitmap(mAppIcons.get(i));
+                icon.setContentDescription(app.getLabel());
+                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams((int) (size * d), (int) (size * d));
+                lp.setMargins((int) (gap * d), 0, (int) (gap * d), 0);
+                icon.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(70).withEndAction(new Runnable() {
+                            @Override
+                            public void run() {
+                                v.setScaleX(1f);
+                                v.setScaleY(1f);
+                            }
+                        }).start();
+                        android.graphics.Rect r = new android.graphics.Rect();
+                        v.getGlobalVisibleRect(r);
+                        nickrout.lenslauncher.util.AppUtil.launchComponent(HomeActivity.this, app.getPackageName().toString(),
+                                app.getName().toString(), v, r);
+                    }
+                });
+                mFocusRow.addView(icon, lp);
+                added++;
+                break;
+            }
+        }
+    }
+
+    private void applyClockSetting() {
+        boolean show = mSettings.getBoolean(Settings.KEY_SHOW_CLOCK);
+        mClock.setVisibility(show ? View.VISIBLE : View.GONE); // before applyHomeStyle: the divider follows it
+        applyHomeStyle();
+        applyClockSubtitle();
+        applyWeather();
+        mJoystick.setVisibility(mSettings.getBoolean(Settings.KEY_JOYSTICK) ? View.VISIBLE : View.GONE);
+        applyBottomControls();
+        updateGridBottom();
+        updateGridTop();
+    }
+
+    private void updateGridTop() {
+        if (mClock.getVisibility() == View.VISIBLE) {
+            float gap = getResources().getDimension(R.dimen.home_clock_grid_gap);
+            if (mClockDivider.getVisibility() == View.VISIBLE) {
+                mClockDivider.setTranslationY(mClock.getBottom() + gap / 2f);
+                mClockDivider.setBackgroundColor((mClockTime.getCurrentTextColor() & 0x00FFFFFF) | 0x2E000000);
+                gap *= 1.6f;
+            }
+            mLensView.setGridTop(mClock.getBottom() + gap);
+        } else {
+            mLensView.setGridTop(0f);
+        }
+    }
+
+    private final Runnable mDotsChanged = new Runnable() {
+        @Override
+        public void run() {
+            mLensView.postInvalidate();
+        }
+    };
+
+    private final Runnable mShowTour = new Runnable() {
+        @Override
+        public void run() {
+            if (!isFinishing() && hasWindowFocus() && !WalkthroughActivity.isShowing()
+                    && !mSettings.getBoolean(Settings.KEY_WALKTHROUGH_DONE)) {
+                startActivity(new Intent(HomeActivity.this, WalkthroughActivity.class));
+            }
+        }
+    };
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (mBatteryRegistered) {
+            unregisterReceiver(mBatteryReceiver);
+            mBatteryRegistered = false;
+        }
+        mLensView.resetLens();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) {
+            mLensView.resetLens();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        setupTransparentSystemBarsForLollipop();
+        applyInk();
+        mLensView.setReducedMotion(nickrout.lenslauncher.util.Motion.reduced(this));
+        if (mSettings.getInt(KEY_PAD_USES, 0) < 3 && mPad.getVisibility() == View.VISIBLE
+                && !nickrout.lenslauncher.util.Motion.reduced(this)) {
+            mPad.playHint(); // first-use hint: a soft light runs along the pad line
+        }
+        nickrout.lenslauncher.util.NotificationDots.INSTANCE.setEnabled(
+                mSettings.getBoolean(Settings.KEY_NOTIFICATION_DOTS));
+        if (mSettings.getInt(Settings.KEY_HALO_SOURCE, Settings.DEFAULT_HALO_SOURCE) == 1) {
+            nickrout.lenslauncher.util.SystemUsage.refreshIfStale(this, false, new Runnable() {
+                @Override
+                public void run() {
+                    mLensView.postInvalidate();
+                }
+            });
+        }
+        // First run: show the tour once home is actually on screen (a Home press closes anything stacked on
+        // top of this singleTask activity, so it is re-shown until finished or skipped).
+        if (!mSettings.getBoolean(Settings.KEY_WALKTHROUGH_DONE)) {
+            mLensView.removeCallbacks(mShowTour);
+            mLensView.postDelayed(mShowTour, 450); // after the Home transition has settled
+        }
+        applyClockSetting();
+        if (mApps == null || mApps.isEmpty()) {
+            ((LensLauncherApplication) getApplication()).reloadIfEmpty();
+        }
+    }
+
+    /**
+     * Sets up transparent navigation and status bars in Lollipop.
+     * This method is a no-op for other platform versions.
+     */
+    @TargetApi(Build.VERSION_CODES.LOLLIPOP)
+    private void setupTransparentSystemBarsForLollipop() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            Window window = getWindow();
+            window.getAttributes().systemUiVisibility |=
+                    (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
+                    | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+        }
+    }
+
+    private void setBackground() {
+        mLensView.invalidate();
+    }
+
+    private void assignApps(ArrayList<App> apps, ArrayList<Bitmap> appIcons) {
+        if (apps.size() == 0 || appIcons.size() == 0) {
+            return;
+        }
+        mProgress.setVisibility(View.INVISIBLE);
+        if (mLensView.getVisibility() != View.VISIBLE && !nickrout.lenslauncher.util.Motion.reduced(this)) {
+            mLensView.setAlpha(0f);
+            mLensView.setScaleX(0.97f);
+            mLensView.setScaleY(0.97f);
+            mLensView.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+        }
+        mLensView.setVisibility(View.VISIBLE);
+        mApps = apps;
+        mAppIcons = appIcons;
+        removeHiddenApps();
+        mLensView.setApps(mApps, mAppIcons);
+        if (mHomeStyle == 3) {
+            fillFocusRow();
+        }
+    }
+
+    private void removeHiddenApps() {
+        for (int i = 0; i < mApps.size(); i++) {
+            if (!AppPersistent.getAppVisibility(
+                    mApps.get(i).getPackageName().toString(), mApps.get(i).getName().toString())) {
+                mApps.remove(i);
+                mAppIcons.remove(i);
+                i--;
+            }
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Do Nothing
+    }
+
+    @Override
+    protected void onDestroy() {
+        nickrout.lenslauncher.util.NotificationDots.removeListener(mDotsChanged);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && mWallpaperListener != null) {
+            android.app.WallpaperManager.getInstance(this).removeOnColorsChangedListener(
+                    (android.app.WallpaperManager.OnColorsChangedListener) mWallpaperListener);
+        }
+        LoadedObservable.getInstance().deleteObserver(this);
+        VisibilityChangedObservable.getInstance().deleteObserver(this);
+        BackgroundChangedObservable.getInstance().deleteObserver(this);
+        NightModeObservable.getInstance().deleteObserver(this);
+        super.onDestroy();
+    }
+
+    @Override
+    public void update(Observable observable, Object data) {
+        if (observable instanceof LoadedObservable || observable instanceof VisibilityChangedObservable) {
+            assignApps(AppsSingleton.getInstance().getApps(), AppsSingleton.getInstance().getAppIcons());
+        } else if (observable instanceof BackgroundChangedObservable) {
+            setBackground();
+        } else if (observable instanceof NightModeObservable) {
+            updateNightMode();
+        }
+    }
+}
