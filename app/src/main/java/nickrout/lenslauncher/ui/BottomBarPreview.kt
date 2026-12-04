@@ -64,9 +64,13 @@ class BottomBarPreview @JvmOverloads constructor(
         val h = height.toFloat()
         rect.set(0f, 0f, w, h)
         canvas.drawRoundRect(rect, 18f * d, 18f * d, bg)
-        val edge = 16f * d
+        // the real home spacing (dimen.xml, GesturePadView), shrunk by how much narrower this picture is than the
+        // screen, so the gaps look the same as on the phone: the line stops well short of the middle line
+        val k = w / resources.displayMetrics.widthPixels
+        val edge = resources.getDimension(nickrout.lenslauncher.R.dimen.home_joystick_margin) * k
         val cy = h * 0.45f
-        val joySize = 44f * d
+        val joySize = resources.getDimension(nickrout.lenslauncher.R.dimen.home_joystick_size) * k
+        val lineInset = 16f * d * k
         // where each part sits, mirrored for left-handed
         val joyLeft: Float
         val joyRight: Float
@@ -80,7 +84,7 @@ class BottomBarPreview @JvmOverloads constructor(
                 padLeft = edge; padRight = w - edge - third; joyLeft = w - edge - third; joyRight = w - edge
             }
         } else {
-            val gap = 10f * d
+            val gap = resources.getDimension(nickrout.lenslauncher.R.dimen.home_pad_gap) * k
             if (leftHanded) {
                 joyLeft = edge; joyRight = edge + joySize
                 padLeft = if (joystickOn) joyRight + gap else edge; padRight = w - edge
@@ -89,7 +93,7 @@ class BottomBarPreview @JvmOverloads constructor(
                 padLeft = edge; padRight = if (joystickOn) joyLeft - gap else w - edge
             }
         }
-        if (padOn) drawPad(canvas, padLeft + 4f * d, padRight - 4f * d, cy)
+        if (padOn) drawPad(canvas, padLeft + lineInset, padRight - lineInset, cy)
         if (split) {
             if (middleLine) {
                 val x = if (leftHanded) joyRight else joyLeft
