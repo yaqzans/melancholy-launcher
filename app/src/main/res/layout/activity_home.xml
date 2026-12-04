@@ -26,6 +26,15 @@
         android:hapticFeedbackEnabled="true"
         android:visibility="invisible"/>
 
+    <!-- The empty space left of the clock: double tap it to flip the joystick and the line to the other hand.
+         Sized in code to end where the clock starts. -->
+    <View
+        android:id="@+id/hand_flip_zone"
+        android:layout_width="96dp"
+        android:layout_height="120dp"
+        android:layout_gravity="top|start"
+        android:contentDescription="@string/hand_flip_description"/>
+
     <!-- Clock (roadmap step 6). Tap = alarms. Fades out while the lens is open. -->
     <LinearLayout
         android:id="@+id/clock_home"

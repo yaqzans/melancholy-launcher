@@ -45,6 +45,9 @@ public class HomeActivity extends BaseActivity implements Observer {
     @BindView(R.id.lens_view_apps)
     LensView mLensView;
 
+    @BindView(R.id.hand_flip_zone)
+    View mHandFlipZone;
+
     @BindView(R.id.clock_home)
     View mClock;
 
@@ -197,6 +200,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         };
         mClock.setOnLongClickListener(openSettings);
         mClockDate.setOnLongClickListener(openSettings);
+        setupHandFlip();
         // The grid starts just under the clock; recomputed whenever the clock is laid out.
         mClock.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override
@@ -364,6 +368,69 @@ public class HomeActivity extends BaseActivity implements Observer {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    // Double tap the empty space left of the clock: the bottom bar mirrors to the other hand, like a card turning
+    // over. Double, not single, so a stray touch never moves the joystick.
+    private boolean mFlipping = false;
+
+    private void setupHandFlip() {
+        final android.view.GestureDetector detector = new android.view.GestureDetector(this,
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override
+                    public boolean onDown(android.view.MotionEvent e) {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onDoubleTap(android.view.MotionEvent e) {
+                        flipHand();
+                        return true;
+                    }
+                });
+        mHandFlipZone.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent event) {
+                return detector.onTouchEvent(event);
+            }
+        });
+    }
+
+    private void flipHand() {
+        if (mFlipping || mLensView.isAdjusting()) {
+            return;
+        }
+        mFlipping = true;
+        mHandFlipZone.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+        final View[] bar = {mJoystick, mPad};
+        final float centre = getWindow().getDecorView().getWidth() / 2f;
+        for (View v : bar) {
+            v.setPivotX(centre - v.getLeft()); // turn around the middle of the screen, so 1 to -1 is the mirror image
+        }
+        android.animation.ValueAnimator turn = android.animation.ValueAnimator.ofFloat(1f, -1f);
+        turn.setDuration(nickrout.lenslauncher.util.Motion.reduced(this) ? 0 : 340);
+        turn.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        turn.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                float x = (float) a.getAnimatedValue();
+                for (View v : bar) v.setScaleX(x);
+            }
+        });
+        turn.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(android.animation.Animator a) {
+                mSettings.save(Settings.KEY_LEFT_HANDED, !mSettings.getBoolean(Settings.KEY_LEFT_HANDED));
+                applyBottomControls(); // the real layout is now where the mirror image was
+                for (View v : bar) {
+                    v.setScaleX(1f);
+                    v.setPivotX(v.getWidth() / 2f);
+                }
+                mLensView.invalidate();
+                mFlipping = false;
+            }
+        });
+        turn.start();
     }
 
     // Left-hand mode swaps the joystick and the pad.
@@ -693,6 +760,16 @@ public class HomeActivity extends BaseActivity implements Observer {
     }
 
     private void updateGridTop() {
+        // the flip zone fills the empty space left of the clock, from the top of the screen to the clock's bottom
+        android.view.ViewGroup.LayoutParams fz = mHandFlipZone.getLayoutParams();
+        int minW = (int) (64 * getResources().getDisplayMetrics().density);
+        int w = mClock.getVisibility() == View.VISIBLE ? Math.max(minW, mClock.getLeft()) : minW * 2;
+        int h = mClock.getVisibility() == View.VISIBLE ? Math.max(minW, mClock.getBottom()) : minW * 2;
+        if (fz.width != w || fz.height != h) {
+            fz.width = w;
+            fz.height = h;
+            mHandFlipZone.setLayoutParams(fz);
+        }
         if (mClock.getVisibility() == View.VISIBLE) {
             float gap = getResources().getDimension(R.dimen.home_clock_grid_gap);
             if (mClockDivider.getVisibility() == View.VISIBLE) {

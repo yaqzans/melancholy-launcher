@@ -35,6 +35,7 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
   exactly where you are. Several looks, three speeds, and an optional magnetic cursor.
 - Gesture line: swipe left for the app list, right for widgets, down for notifications, up past the line to lock.
 - Split bar or separate controls, left-handed mode, each part on or off.
+- Switch hands without opening Settings: double tap the empty space left of the clock and the bar flips over.
 
 **Home**
 - Four styles: Classic, Tray, Editorial and Focus row (four favourites above the bar).

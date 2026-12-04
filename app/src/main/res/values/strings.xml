@@ -17,7 +17,7 @@
     <string name="setting_gesture_pad">Gesture pad\nThe thin line at the bottom. Swipe on it. Left: app list. Right: widgets. Down: notifications. Up past the line: lock</string>
     <string name="setting_pad_arrows">Arrow hints\nFaint arrows on the gesture pad so you know it can be swiped</string>
     <string name="setting_pad_haptics">Gesture haptics\nA small tick when a swipe is far enough to work</string>
-    <string name="setting_left_handed">Left-handed\nPut the joystick on the left and the gesture pad on the right</string>
+    <string name="setting_left_handed">Left-handed\nPut the joystick on the left and the gesture pad on the right. Quick switch: double tap the empty space left of the clock</string>
     <string name="app_list_title">Apps</string>
     <string name="app_list_search_hint">Search %1$d apps</string>
     <string name="app_list_pinned">Pinned</string>
@@ -99,7 +99,7 @@
     <string name="tour_body_lens">Slide your thumb over the grid: the apps under it grow. Lift to open the one in the middle. Slide up onto the clock to cancel.</string>
     <string name="tour_change_lens">Change it: Settings › Controls › Magnifier</string>
     <string name="tour_title_joystick">Reach the top with one thumb</string>
-    <string name="tour_body_joystick">Drag in the bottom corner. A crosshair moves across the whole grid, far from your thumb. Let go to open.</string>
+    <string name="tour_body_joystick">Drag in the bottom corner. A crosshair moves across the whole grid, far from your thumb. Let go to open. Other hand? Double tap left of the clock.</string>
     <string name="tour_change_joystick">Change it: Settings › Controls › Bottom bar</string>
     <string name="tour_title_pad">Swipe the line</string>
     <string name="tour_body_pad">Left: all your apps. Right: widgets. Down: notifications. Up past the line: lock.</string>
@@ -259,6 +259,7 @@
     <string name="setting_fine_tune_title">Fine-tune the magnifier</string>
     <string name="fine_tune_extra">Extra size for the app under your finger</string>
     <string name="adjust_hint">Pinch for icon size · drag the ring\'s dot for strength</string>
+    <string name="hand_flip_description">Double tap to move the joystick to the other hand</string>
     <string name="adjust_demo">This is how it looks: drag the dot out for stronger, in for softer. Pinch for icon size.</string>
     <string name="adjust_stronger">stronger</string>
     <string name="adjust_softer">softer</string>
