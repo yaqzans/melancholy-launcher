@@ -15,12 +15,18 @@ import nickrout.lenslauncher.R
  */
 object NextEvent {
 
+    // the event the line shows, so tapping the line opens that event (0 = none)
+    @JvmStatic var shownId: Long = 0L
+    @JvmStatic var shownBegin: Long = 0L
+    @JvmStatic var shownEnd: Long = 0L
+
     @JvmStatic
     fun hasAccess(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
     @JvmStatic
     fun line(context: Context): String {
+        shownId = 0L
         if (!hasAccess(context)) return context.getString(R.string.clock_event_no_access)
         val now = System.currentTimeMillis()
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
@@ -29,7 +35,7 @@ object NextEvent {
         }.build()
         val cols = arrayOf(
             CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
-            CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.EVENT_ID,
         )
         // a day back, because all-day events end at UTC midnight, which is not the end of the local day
         val sel = "${CalendarContract.Instances.END} > ? AND ${CalendarContract.Instances.VISIBLE} = 1"
@@ -44,6 +50,7 @@ object NextEvent {
                     val allDay = c.getInt(3) == 1
                     val over = if (allDay) utcDay(end - 1) < today else end <= now
                     if (over) continue
+                    shownId = c.getLong(4); shownBegin = begin; shownEnd = end
                     return "$title  ·  ${whenText(context, begin, allDay, now)}"
                 }
             }

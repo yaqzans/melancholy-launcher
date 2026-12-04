@@ -200,6 +200,24 @@ public class HomeActivity extends BaseActivity implements Observer {
         };
         mClock.setOnLongClickListener(openSettings);
         mClockDate.setOnLongClickListener(openSettings);
+        // each line under the time opens where its information comes from
+        View.OnClickListener openWeather = new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                openWeatherApp();
+            }
+        };
+        mClockWeather.setOnClickListener(openWeather);
+        mClockWeatherLine.setOnClickListener(openWeather);
+        mClockExtra.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                openExtraSource();
+            }
+        });
+        for (View v : new View[]{mClockWeather, mClockWeatherLine, mClockExtra}) {
+            v.setOnLongClickListener(openSettings);
+        }
         setupHandFlip();
         // The grid starts just under the clock; recomputed whenever the clock is laid out.
         mClock.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
@@ -368,6 +386,62 @@ public class HomeActivity extends BaseActivity implements Observer {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    // The weather opens a weather app on the phone if there is one (any launchable app with "weather" in its package
+    // name), otherwise a weather search in the browser. Open-Meteo itself has no page for people, only data.
+    private void openWeatherApp() {
+        android.content.pm.PackageManager pm = getPackageManager();
+        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
+            String pkg = ri.activityInfo.packageName;
+            if (pkg.toLowerCase(java.util.Locale.ROOT).contains("weather")) {
+                Intent launch = pm.getLaunchIntentForPackage(pkg);
+                if (launch != null) {
+                    startSafely(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    return;
+                }
+            }
+        }
+        startSafely(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=weather"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    // The line under the date: the event opens that event in the calendar, the alarm opens alarms, the battery opens
+    // battery use. With no event (or no calendar access) it opens the calendar.
+    private void openExtraSource() {
+        int mode = mSettings.getInt(Settings.KEY_CLOCK_SUBTITLE, Settings.DEFAULT_CLOCK_SUBTITLE);
+        if (mode == 1) {
+            startSafely(new Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } else if (mode == 2) {
+            startSafely(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } else if (mode == 4 && nickrout.lenslauncher.util.NextEvent.getShownId() > 0) {
+            Intent event = new Intent(Intent.ACTION_VIEW, android.content.ContentUris.withAppendedId(
+                    android.provider.CalendarContract.Events.CONTENT_URI, nickrout.lenslauncher.util.NextEvent.getShownId()))
+                    .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, nickrout.lenslauncher.util.NextEvent.getShownBegin())
+                    .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, nickrout.lenslauncher.util.NextEvent.getShownEnd())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            // open it in the same calendar app the date opens, so Android does not ask which app to use
+            android.content.pm.ResolveInfo cal = getPackageManager().resolveActivity(
+                    Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR), 0);
+            if (cal != null && cal.activityInfo != null && !"android".equals(cal.activityInfo.packageName)) {
+                Intent inCal = new Intent(event).setPackage(cal.activityInfo.packageName);
+                if (inCal.resolveActivity(getPackageManager()) != null) {
+                    event = inCal;
+                }
+            }
+            startSafely(event);
+        } else {
+            mClockDate.performClick(); // the calendar
+        }
+    }
+
+    private void startSafely(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.error_app_not_found, Toast.LENGTH_SHORT).show();
+        }
     }
 
     // Double tap the empty space left of the clock: the bottom bar mirrors to the other hand, like a card turning

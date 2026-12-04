@@ -39,7 +39,8 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 
 **Home**
 - Four styles: Classic, Tray, Editorial and Focus row (four favourites above the bar).
-- Clock: tap the time for alarms, the date for your calendar, hold it for settings.
+- Clock: tap the time for alarms, the date for your calendar, the weather for your weather app, the next event to
+  open it. Hold any of them for settings.
 - Under the date: your next event, next alarm, battery or a second time zone, and the weather beside it.
 - Soft usage rings around the apps you use most, notification dots, a dot on new apps.
 - Focus hours: chosen apps fade out during the hours you set. They still open; it is a nudge, not a lock.
