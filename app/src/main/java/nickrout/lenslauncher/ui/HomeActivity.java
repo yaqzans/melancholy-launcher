@@ -111,8 +111,33 @@ public class HomeActivity extends BaseActivity implements Observer {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (mLensView.isAdjusting()) {
+                    exitAdjust(false); // Back while adjusting = Done
+                }
             }
         });
+        mLensView.setAdjustListener(new LensView.AdjustListener() {
+            @Override
+            public void onHoldEmpty() {
+                enterAdjust();
+            }
+
+            @Override
+            public void onAdjustLabel(String label) {
+                if (mAdjustLabel != null) {
+                    mAdjustLabel.setText(label);
+                }
+            }
+        });
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_ADJUST, false)) {
+            getIntent().removeExtra(EXTRA_ADJUST);
+            mLensView.post(new Runnable() {
+                @Override
+                public void run() {
+                    enterAdjust();
+                }
+            });
+        }
 
         mLensView.setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
@@ -165,7 +190,7 @@ public class HomeActivity extends BaseActivity implements Observer {
             @Override
             public boolean onLongClick(View view) {
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                startActivity(new Intent(HomeActivity.this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_PAGE, 2));
+                startActivity(new Intent(HomeActivity.this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_PAGE, 0));
                 overridePendingTransition(R.anim.fade_in, R.anim.home_recede);
                 return true;
             }
@@ -698,9 +723,138 @@ public class HomeActivity extends BaseActivity implements Observer {
         }
     };
 
+    // ---- Adjust on home: a pill at the top (what is changing, Reset, Done); the bottom controls step aside
+
+    public static final String EXTRA_ADJUST = "adjust_magnifier";
+    private android.widget.LinearLayout mAdjustPill;
+    private TextView mAdjustLabel;
+    private float mAdjustStartSize;
+    private float mAdjustStartStrength;
+    private int[] mAdjustAsideVisibility;
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && intent.getBooleanExtra(EXTRA_ADJUST, false)) {
+            intent.removeExtra(EXTRA_ADJUST);
+            mLensView.post(new Runnable() {
+                @Override
+                public void run() {
+                    enterAdjust();
+                }
+            });
+        }
+    }
+
+    private void enterAdjust() {
+        if (mLensView.isAdjusting()) {
+            return;
+        }
+        mAdjustStartSize = mSettings.getFloat(Settings.KEY_ICON_SIZE);
+        mAdjustStartStrength = mSettings.getFloat(Settings.KEY_DISTORTION_FACTOR);
+        if (mAdjustPill == null) {
+            buildAdjustPill();
+        }
+        mAdjustLabel.setText(R.string.adjust_hint);
+        mAdjustPill.setVisibility(View.VISIBLE);
+        mAdjustPill.setAlpha(0f);
+        mAdjustPill.animate().alpha(1f).setDuration(180).start();
+        // hidden, not just faded: an invisible view gets no touches, so no swipe or joystick runs while adjusting
+        View[] aside = {mPad, mJoystick, mFocusRow, mPadLabel};
+        mAdjustAsideVisibility = new int[aside.length];
+        for (int i = 0; i < aside.length; i++) {
+            mAdjustAsideVisibility[i] = aside[i].getVisibility();
+            if (aside[i].getVisibility() == View.VISIBLE) {
+                aside[i].setVisibility(View.INVISIBLE);
+            }
+        }
+        mLensView.setAdjusting(true);
+    }
+
+    private void exitAdjust(boolean reset) {
+        if (!mLensView.isAdjusting()) {
+            return;
+        }
+        if (reset) {
+            mSettings.save(Settings.KEY_ICON_SIZE, mAdjustStartSize);
+            mSettings.save(Settings.KEY_DISTORTION_FACTOR, mAdjustStartStrength);
+        }
+        mLensView.setAdjusting(false);
+        mAdjustPill.animate().alpha(0f).setDuration(160).withEndAction(new Runnable() {
+            @Override
+            public void run() {
+                mAdjustPill.setVisibility(View.GONE);
+            }
+        }).start();
+        View[] aside = {mPad, mJoystick, mFocusRow, mPadLabel};
+        for (int i = 0; i < aside.length && mAdjustAsideVisibility != null; i++) {
+            aside[i].setVisibility(mAdjustAsideVisibility[i]);
+        }
+        android.widget.Toast.makeText(this, reset ? R.string.adjust_reset : R.string.adjust_saved,
+                android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void buildAdjustPill() {
+        float d = getResources().getDisplayMetrics().density;
+        mAdjustPill = new android.widget.LinearLayout(this);
+        mAdjustPill.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        mAdjustPill.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        mAdjustPill.setBackgroundResource(R.drawable.pad_label_bg);
+        mAdjustPill.setPadding((int) (16 * d), (int) (6 * d), (int) (6 * d), (int) (6 * d));
+        mAdjustPill.setElevation(6 * d);
+        mAdjustLabel = new TextView(this);
+        mAdjustLabel.setTextColor(0xFF111111);
+        mAdjustLabel.setTextSize(13.5f);
+        mAdjustLabel.setMaxLines(3);
+        mAdjustPill.addView(mAdjustLabel, new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // Default: back to how the magnifier looked at first, and keep adjusting from there
+        TextView reset = pillButton(R.string.adjust_default, 0xFF6E6E73);
+        reset.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                mSettings.save(Settings.KEY_ICON_SIZE, Settings.DEFAULT_ICON_SIZE);
+                mSettings.save(Settings.KEY_DISTORTION_FACTOR, Settings.DEFAULT_DISTORTION_FACTOR);
+                mAdjustLabel.setText(R.string.adjust_back_to_default);
+                mLensView.invalidate();
+            }
+        });
+        mAdjustPill.addView(reset);
+        TextView done = pillButton(R.string.adjust_done, androidx.core.content.ContextCompat.getColor(this, R.color.brandAccent));
+        done.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        done.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitAdjust(false);
+            }
+        });
+        mAdjustPill.addView(done);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP);
+        int top = 0;
+        int res = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (res > 0) {
+            top = getResources().getDimensionPixelSize(res);
+        }
+        lp.setMargins((int) (16 * d), top + (int) (10 * d), (int) (16 * d), 0);
+        ((android.view.ViewGroup) mLensView.getParent()).addView(mAdjustPill, lp);
+    }
+
+    private TextView pillButton(int text, int color) {
+        float d = getResources().getDisplayMetrics().density;
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setTextColor(color);
+        b.setTextSize(14f);
+        b.setPadding((int) (12 * d), (int) (8 * d), (int) (12 * d), (int) (8 * d));
+        b.setBackgroundResource(R.drawable.app_row_bg);
+        return b;
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
+        exitAdjust(false); // leaving home while adjusting keeps what was set
         if (mBatteryRegistered) {
             unregisterReceiver(mBatteryReceiver);
             mBatteryRegistered = false;
@@ -711,7 +865,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (!hasFocus) {
+        if (!hasFocus && !mLensView.isAdjusting()) {
             mLensView.resetLens();
         }
     }

@@ -25,26 +25,22 @@ object SettingsSearch {
 
     class Hit(val page: Int, val section: String, val title: String, val detail: String, val text: String)
 
-    private val PAGES = intArrayOf(R.layout.fragment_lens, R.layout.fragment_settings)
-    private val PAGE_INDEX = intArrayOf(0, 2) // Magnifier, Launcher (Apps is the app list itself)
+    // Home and Controls are both fragment_settings; which tab a setting is on follows its section
     private var index: List<Hit>? = null
 
     private fun build(context: Context): List<Hit> {
         index?.let { return it }
         val out = ArrayList<Hit>()
         val inflater = LayoutInflater.from(context)
-        for (p in PAGES.indices) {
-            val root = inflater.inflate(PAGES[p], null, false)
-            val pageName = context.getString(if (PAGE_INDEX[p] == 0) R.string.tab_lens else R.string.tab_settings)
-            walk(root, PAGE_INDEX[p], pageName, arrayOf(pageName), out)
-        }
+        val root = inflater.inflate(R.layout.fragment_settings, null, false)
+        walk(context, root, arrayOf(context.getString(R.string.tab_home)), intArrayOf(SettingsFragment.PAGE_HOME), out)
         index = out
         return out
     }
 
-    private fun walk(v: View, page: Int, pageName: String, section: Array<String>, out: MutableList<Hit>) {
+    private fun walk(context: Context, v: View, section: Array<String>, page: IntArray, out: MutableList<Hit>) {
         if (v is ViewGroup) {
-            for (i in 0 until v.childCount) walk(v.getChildAt(i), page, pageName, section, out)
+            for (i in 0 until v.childCount) walk(context, v.getChildAt(i), section, page, out)
             return
         }
         if (v !is TextView) return
@@ -52,13 +48,17 @@ object SettingsSearch {
         val text = v.text?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
         if (isSectionHeader(v)) {
+            val controls = text.equals(context.getString(R.string.settings_group_lens), ignoreCase = true) ||
+                text.equals(context.getString(R.string.settings_group_one_hand), ignoreCase = true)
+            page[0] = if (controls) SettingsFragment.PAGE_CONTROLS else SettingsFragment.PAGE_HOME
+            val pageName = context.getString(if (controls) R.string.tab_controls else R.string.tab_home)
             val name = text.lowercase().replaceFirstChar { it.uppercase() }
             section[0] = if (name.equals(pageName, ignoreCase = true)) pageName else "$pageName · $name"
             return
         }
         val title = text.substringBefore('\n')
         val detail = if ('\n' in text) text.substringAfter('\n') else ""
-        out.add(Hit(page, section[0], title, detail, text))
+        out.add(Hit(page[0], section[0], title, detail, text))
     }
 
     // section titles are the small caps labels sitting straight in the page column

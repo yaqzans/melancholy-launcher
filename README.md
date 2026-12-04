@@ -13,18 +13,21 @@ Every app on one screen, a magnifier to pick them, and nothing you did not ask f
 
 ## What it is
 
-Most home screens are pages of icons you swipe through. Melancholy Launcher puts **every app on one screen** and lets
-you find one with a **magnifier**: slide your thumb over the grid and the apps under it grow, lift to open. A
-**joystick** in the corner steers that magnifier, so one thumb reaches the far top of a big phone. A thin **gesture
-line** at the bottom opens everything else.
+Most home screens are pages of icons you swipe through. This one puts every app on one screen and you find one with
+a magnifier: slide your thumb over the grid, the apps under it grow, lift to open. A joystick in the corner moves the
+same magnifier, so one thumb reaches the top of a big phone. A thin line at the bottom opens everything else.
 
-It is calm on purpose: no ads, no accounts, no tracking, dark by default, and every feature can be switched off.
+No ads, no accounts, no tracking. Dark by default, and every feature can be switched off.
 
 ## What it does
 
 **The grid and the magnifier**
 - Every app on one screen. Slide to magnify, lift to open. Slide up onto the clock, or flick, to cancel.
-- Choose how big the icons are and how strong the magnifier is, with a live preview.
+- The finger only magnifies inside the tray. Outside it, the joystick takes over, so reaching for it never sets
+  the magnifier off by accident.
+- Hold an empty spot to adjust it right on the home screen: pinch for icon size, drag the ring for strength.
+- A thumb test: 30 targets on your real grid, then your hit rate, a map of where you are slow, and suggested
+  settings. You can keep them, ignore them or go back to the defaults.
 - The last row can sit left, centred or right.
 
 **One-thumb controls**
@@ -52,6 +55,7 @@ It is calm on purpose: no ads, no accounts, no tracking, dark by default, and ev
 - Any app's widget, added with the + at the top. Hold a card or widget to resize, move or remove it.
 
 **Settings**
+- Three tabs: Home (what you see), Controls (how you reach apps), Apps (hide, pin, sort).
 - Search finds any setting by name and jumps to it.
 - Every look (joystick, pad, crosshair, home style) shows a picture of each choice.
 - Back up and restore. A short first-run tour, which you can see again from Settings.
@@ -77,10 +81,9 @@ account. Each permission is optional and only asked for when you switch on the f
 | Rough location | The weather beside the date |
 | Query all packages | Every launcher needs it to list your apps |
 
-## Designed by a person
+## Design
 
-Every design decision in Melancholy Launcher was made by its author, [yaqzans](https://github.com/yaqzans): the
-one-thumb layout, the joystick and its crosshair, the split bottom bar, the four home styles, the quiet colours, the
+Designed by [yaqzans](https://github.com/yaqzans): the one-thumb layout, the joystick and its crosshair, the split bottom bar, the four home styles, the quiet colours, the
 tour, and the icon, a cat at a rainy window, chosen after five rounds of mockups. The sketches and the rounds that
 were thrown away are in [docs/mockups](docs/mockups), for anyone curious how it got here.
 

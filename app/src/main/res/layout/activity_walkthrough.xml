@@ -50,16 +50,37 @@
             </ScrollView>
         </FrameLayout>
 
-        <TextView
-            android:id="@+id/tour_title"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="32dp"
-            android:layout_marginEnd="32dp"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="-0.02"
-            android:textColor="@color/panelInk"
-            android:textSize="28sp"/>
+            android:layout_marginEnd="24dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tour_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="-0.02"
+                android:textColor="@color/panelInk"
+                android:textSize="28sp"/>
+
+            <!-- a small info mark: tap for where to change this and what it needs -->
+            <TextView
+                android:id="@+id/tour_info"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/tour_info"
+                android:fontFamily="serif"
+                android:gravity="center"
+                android:text="ⓘ"
+                android:textColor="#FF8E8E93"
+                android:textSize="20sp"/>
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tour_body"
@@ -73,34 +94,22 @@
             android:textColor="#FFB9B9BE"
             android:textSize="16sp"/>
 
-        <!-- which permission this page's features need, and why -->
+        <!-- the info mark's tip: where to change what this page showed, and what it needs -->
         <TextView
-            android:id="@+id/tour_needs"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="32dp"
-            android:layout_marginTop="10dp"
-            android:layout_marginEnd="32dp"
-            android:lineSpacingMultiplier="1.2"
-            android:textColor="#FF8E8E93"
-            android:textSize="13sp"
-            android:visibility="gone"/>
-
-        <!-- where to change what this page showed -->
-        <TextView
-            android:id="@+id/tour_change"
+            android:id="@+id/tour_tip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="32dp"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="12dp"
             android:layout_marginEnd="32dp"
-            android:background="@drawable/tour_chip"
-            android:paddingStart="12dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="8dp"
-            android:textColor="#FFE0643A"
-            android:textSize="13sp"/>
+            android:background="@drawable/pad_label_bg"
+            android:paddingStart="14dp"
+            android:paddingTop="9dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="9dp"
+            android:textColor="#FF111111"
+            android:textSize="13sp"
+            android:visibility="gone"/>
 
         <FrameLayout
             android:layout_width="match_parent"

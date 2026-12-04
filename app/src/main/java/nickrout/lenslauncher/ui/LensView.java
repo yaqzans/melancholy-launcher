@@ -87,6 +87,262 @@ public class LensView extends View implements GridAccessibility.Host {
         }
     }
 
+    // ---- Adjust on home (docs/mockups/controls-flow.png): tune the magnifier on the real grid. Pinch with two fingers
+    // for icon size; a ring around the magnifier shows its strength, drag the ring's dot outward or inward to change it;
+    // one finger anywhere else moves the magnifier to look at other apps. Values are saved as they change.
+
+    public interface AdjustListener {
+        void onHoldEmpty();
+
+        void onAdjustLabel(String label);
+    }
+
+    private static final long HOLD_EMPTY_MS = 650;
+    private static final float RING_MIN_DP = 44f;
+    private static final float RING_MAX_DP = 150f;
+    private AdjustListener mAdjustListener;
+    private boolean mAdjusting = false;
+    private int mAdjustMode = 0; // 0 none, 1 moving the magnifier, 2 dragging the ring, 3 pinching
+    private float mPinchStartSpan = 0f;
+    private float mPinchStartSize = 0f;
+    private final Paint mPaintRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Runnable mHoldEmpty = new Runnable() {
+        @Override
+        public void run() {
+            if (mAdjustListener != null && mFingerDriving && !mMoving && !mJoystickDriving) {
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                mFingerDriving = false;
+                mAdjustListener.onHoldEmpty();
+            }
+        }
+    };
+
+    public void setAdjustListener(AdjustListener listener) {
+        mAdjustListener = listener;
+    }
+
+    public boolean isAdjusting() {
+        return mAdjusting;
+    }
+
+    // ---- the demo when adjust opens: the dot slides out (stronger) and in (softer) and back, the magnifier changing
+    // with it, so it is obvious the dot moves and what each way does. A preview only: nothing is saved.
+    private float mDemoStrength = Float.NaN;
+    private android.animation.ValueAnimator mDemo;
+    private final Paint mPaintDemoText = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private float currentDistortion() {
+        return Float.isNaN(mDemoStrength) ? mSettings.getFloat(Settings.KEY_DISTORTION_FACTOR) : mDemoStrength;
+    }
+
+    private void startDemo() {
+        stopDemo();
+        final float base = mSettings.getFloat(Settings.KEY_DISTORTION_FACTOR);
+        final float max = Settings.MIN_DISTORTION_FACTOR + Settings.MAX_DISTORTION_FACTOR / 2f;
+        final float min = Settings.MIN_DISTORTION_FACTOR;
+        mDemo = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        mDemo.setDuration(3200);
+        mDemo.setStartDelay(500);
+        mDemo.setInterpolator(new android.view.animation.LinearInterpolator());
+        mDemo.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                float t = (float) a.getAnimatedValue();
+                float v;
+                if (t < 0.35f) {
+                    v = base + (max - base) * ease(t / 0.35f);          // out: stronger
+                } else if (t < 0.75f) {
+                    v = max + (min - max) * ease((t - 0.35f) / 0.4f);   // in: softer
+                } else {
+                    v = min + (base - min) * ease((t - 0.75f) / 0.25f); // back to yours
+                }
+                mDemoStrength = v;
+                invalidate();
+            }
+        });
+        mDemo.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(android.animation.Animator a) {
+                mDemoStrength = Float.NaN;
+                label(getContext().getString(R.string.adjust_hint));
+                invalidate();
+            }
+        });
+        label(getContext().getString(R.string.adjust_demo));
+        mDemo.start();
+    }
+
+    private static float ease(float x) {
+        return (float) (0.5 - 0.5 * Math.cos(Math.PI * Math.max(0f, Math.min(1f, x))));
+    }
+
+    private void stopDemo() {
+        if (mDemo != null) {
+            mDemo.cancel(); // onAnimationEnd clears the preview value
+            mDemo = null;
+        }
+        mDemoStrength = Float.NaN;
+    }
+
+    public void setAdjusting(boolean on) {
+        removeCallbacks(mHoldEmpty);
+        stopDemo();
+        clearAnimation();
+        mAdjusting = on;
+        mMoving = false;
+        mFingerDriving = false;
+        mJoystickDriving = false;
+        mSelectIndex = -1;
+        if (on) {
+            // the magnifier rests in the middle of the grid, fully open, so every change shows at once
+            mTouchX = mGridArea.isEmpty() ? getWidth() / 2f : mGridArea.centerX();
+            mTouchY = mGridArea.isEmpty() ? getHeight() / 2f : mGridArea.centerY();
+            mAnimationMultiplier = 1f;
+            startDemo();
+        } else {
+            mTouchX = -Float.MAX_VALUE;
+            mTouchY = -Float.MAX_VALUE;
+            mAnimationMultiplier = 0f;
+        }
+        invalidate();
+    }
+
+    private float ringRadius() {
+        float d = getResources().getDisplayMetrics().density;
+        float max = Settings.MIN_DISTORTION_FACTOR + Settings.MAX_DISTORTION_FACTOR / 2f;
+        float t = (currentDistortion() - Settings.MIN_DISTORTION_FACTOR)
+                / (max - Settings.MIN_DISTORTION_FACTOR);
+        return (RING_MIN_DP + Math.max(0f, Math.min(1f, t)) * (RING_MAX_DP - RING_MIN_DP)) * d;
+    }
+
+    // the ring's dot sits on the side facing the middle of the screen, so it is never off screen
+    private float[] ringHandle() {
+        float r = ringRadius();
+        double angle = Math.atan2(getHeight() / 2f - mTouchY, getWidth() / 2f - mTouchX);
+        if (Math.hypot(getWidth() / 2f - mTouchX, getHeight() / 2f - mTouchY) < 1) {
+            angle = 0;
+        }
+        return new float[]{(float) (mTouchX + Math.cos(angle) * r), (float) (mTouchY + Math.sin(angle) * r)};
+    }
+
+    private boolean adjustTouch(MotionEvent e) {
+        float d = getResources().getDisplayMetrics().density;
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN && mDemo != null) {
+            stopDemo(); // a touch means they have got it: hand over at once
+        }
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                float[] h = ringHandle();
+                mAdjustMode = Math.hypot(e.getX() - h[0], e.getY() - h[1]) < 30 * d ? 2 : 1;
+                if (mAdjustMode == 1) {
+                    mTouchX = e.getX();
+                    mTouchY = e.getY();
+                }
+                break;
+            }
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                if (e.getPointerCount() == 2) {
+                    mAdjustMode = 3;
+                    mPinchStartSpan = span(e);
+                    mPinchStartSize = mSettings.getFloat(Settings.KEY_ICON_SIZE);
+                }
+                break;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                if (mAdjustMode == 3 && e.getPointerCount() >= 2 && mPinchStartSpan > 0) {
+                    float size = mPinchStartSize * span(e) / mPinchStartSpan;
+                    size = Math.round(Math.max(Settings.MIN_ICON_SIZE, Math.min(Settings.MIN_ICON_SIZE + Settings.MAX_ICON_SIZE, size)));
+                    if (size != mSettings.getFloat(Settings.KEY_ICON_SIZE)) {
+                        mSettings.save(Settings.KEY_ICON_SIZE, size);
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    label(getContext().getString(R.string.adjust_size, (int) size));
+                } else if (mAdjustMode == 2) {
+                    float r = (float) Math.hypot(e.getX() - mTouchX, e.getY() - mTouchY) / d;
+                    float t = Math.max(0f, Math.min(1f, (r - RING_MIN_DP) / (RING_MAX_DP - RING_MIN_DP)));
+                    float max = Settings.MIN_DISTORTION_FACTOR + Settings.MAX_DISTORTION_FACTOR / 2f;
+                    float strength = Math.round((Settings.MIN_DISTORTION_FACTOR + t * (max - Settings.MIN_DISTORTION_FACTOR)) * 10f) / 10f;
+                    mSettings.save(Settings.KEY_DISTORTION_FACTOR, strength);
+                    label(getContext().getString(R.string.adjust_strength, String.valueOf(strength)));
+                } else if (mAdjustMode == 1) {
+                    mTouchX = e.getX();
+                    mTouchY = e.getY();
+                }
+                invalidate();
+                break;
+            }
+            case MotionEvent.ACTION_POINTER_UP:
+                if (mAdjustMode == 3) {
+                    mAdjustMode = 0; // the other finger stays down: do not jump the magnifier to it
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                mAdjustMode = 0;
+                break;
+        }
+        return true;
+    }
+
+    private static float span(MotionEvent e) {
+        return (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1));
+    }
+
+    private void label(String s) {
+        if (mAdjustListener != null) {
+            mAdjustListener.onAdjustLabel(s);
+        }
+    }
+
+    private void drawAdjustRing(Canvas canvas) {
+        if (!mAdjusting) {
+            return;
+        }
+        float d = getResources().getDisplayMetrics().density;
+        int accent = androidx.core.content.ContextCompat.getColor(getContext(), R.color.brandAccent);
+        mPaintRing.setStyle(Paint.Style.STROKE);
+        mPaintRing.setStrokeWidth(2f * d);
+        mPaintRing.setColor(accent);
+        canvas.drawCircle(mTouchX, mTouchY, ringRadius(), mPaintRing);
+        float[] h = ringHandle();
+        mPaintRing.setStyle(Paint.Style.FILL);
+        canvas.drawCircle(h[0], h[1], 11f * d, mPaintRing);
+        // arrows on both sides of the dot, along the ring's radius: "stronger" out, "softer" in
+        double a = Math.atan2(h[1] - mTouchY, h[0] - mTouchX);
+        float ux = (float) Math.cos(a);
+        float uy = (float) Math.sin(a);
+        mPaintRing.setStyle(Paint.Style.STROKE);
+        mPaintRing.setStrokeWidth(2f * d);
+        mPaintRing.setStrokeCap(Paint.Cap.ROUND);
+        chevron(canvas, h[0] + ux * 22 * d, h[1] + uy * 22 * d, ux, uy, d);
+        chevron(canvas, h[0] - ux * 22 * d, h[1] - uy * 22 * d, -ux, -uy, d);
+        mPaintDemoText.setColor(0xFFF5F5F7);
+        mPaintDemoText.setTextSize(11f * getResources().getDisplayMetrics().scaledDensity);
+        mPaintDemoText.setTextAlign(Paint.Align.CENTER);
+        demoLabel(canvas, getContext().getString(R.string.adjust_stronger), h[0] + ux * 50 * d, h[1] + uy * 50 * d, d);
+        demoLabel(canvas, getContext().getString(R.string.adjust_softer), h[0] - ux * 50 * d, h[1] - uy * 50 * d, d);
+    }
+
+    // a word on a small dark pill, so it reads over any app icon
+    private void demoLabel(Canvas canvas, String t, float x, float y, float d) {
+        float w = mPaintDemoText.measureText(t) / 2f + 7 * d;
+        mPaintRing.setStyle(Paint.Style.FILL);
+        int keep = mPaintRing.getColor();
+        mPaintRing.setColor(0xCC141416);
+        canvas.drawRoundRect(x - w, y - 10 * d, x + w, y + 8 * d, 9 * d, 9 * d, mPaintRing);
+        mPaintRing.setColor(keep);
+        canvas.drawText(t, x, y + 3.5f * d, mPaintDemoText);
+    }
+
+    // a small arrow head at (x, y) pointing along (ux, uy)
+    private void chevron(Canvas canvas, float x, float y, float ux, float uy, float d) {
+        float s = 6f * d;
+        float px = -uy;
+        float py = ux;
+        canvas.drawLine(x, y, x - ux * s + px * s, y - uy * s + py * s, mPaintRing);
+        canvas.drawLine(x, y, x - ux * s - px * s, y - uy * s - py * s, mPaintRing);
+    }
+
     // Tray: the icons are laid out inside the tray, and the tray is drawn TRAY_PAD around the icons on every side, so
     // the space between the tray edge and the icons is the same at the top, bottom, left and right.
     private static final float TRAY_MARGIN = 12f; // dp from the screen edge to the tray
@@ -116,6 +372,16 @@ public class LensView extends View implements GridAccessibility.Host {
         mPaintTrayEdge.setStyle(Paint.Style.STROKE);
         mPaintTrayEdge.setStrokeWidth(1f * d);
         mPaintTrayEdge.setColor(mLightInk ? Color.argb(52, 0, 0, 0) : Color.argb(48, 245, 245, 247));
+        iconArea(TRAY_PAD * d, mTrayRect);
+        float r = 30 * d;
+        canvas.drawRoundRect(mTrayRect, r, r, mPaintTrayFill);
+        canvas.drawRoundRect(mTrayRect, r, r, mPaintTrayEdge);
+        mTrayClip.rewind();
+        mTrayClip.addRoundRect(mTrayRect, r, r, android.graphics.Path.Direction.CW);
+    }
+
+    // the rectangle around the actual icons, grown by pad on every side (the tray is this with pad = TRAY_PAD)
+    private void iconArea(float pad, RectF out) {
         Grid g = gridFor(mGridArea.top, getHeight() - mGridArea.bottom, mApps.size());
         int cols = Math.max(1, g.getItemCountHorizontal());
         int rows = Math.max(1, g.getItemCountVertical());
@@ -123,13 +389,18 @@ public class LensView extends View implements GridAccessibility.Host {
         float iconTop = mGridArea.top + trayY() + g.getSpacingVertical();
         float iconRight = iconLeft + cols * g.getItemSize() + (cols - 1) * g.getSpacingHorizontal();
         float iconBottom = iconTop + rows * g.getItemSize() + (rows - 1) * g.getSpacingVertical();
-        float pad = TRAY_PAD * d;
-        mTrayRect.set(iconLeft - pad, iconTop - pad, iconRight + pad, iconBottom + pad);
-        float r = 30 * d;
-        canvas.drawRoundRect(mTrayRect, r, r, mPaintTrayFill);
-        canvas.drawRoundRect(mTrayRect, r, r, mPaintTrayEdge);
-        mTrayClip.rewind();
-        mTrayClip.addRoundRect(mTrayRect, r, r, android.graphics.Path.Direction.CW);
+        out.set(iconLeft - pad, iconTop - pad, iconRight + pad, iconBottom + pad);
+    }
+
+    // where a finger may start the magnifier: inside the tray only (or, with no tray, right around the icons).
+    // Everywhere else belongs to the joystick, so a thumb resting near the edge or below the tray never magnifies.
+    private boolean fingerMayStart(float x, float y) {
+        if (mGridArea.isEmpty() || mApps == null || mApps.isEmpty()) {
+            return false;
+        }
+        RectF r = new RectF();
+        iconArea((mTray ? TRAY_PAD : 8f) * getResources().getDisplayMetrics().density, r);
+        return r.contains(x, y);
     }
 
     public void setReducedMotion(boolean reduced) {
@@ -253,7 +524,7 @@ public class LensView extends View implements GridAccessibility.Host {
      * every icon is then reachable, and the most room is where the thumb has the most room.
      */
     public void joystickBegin(float downRawX, float downRawY, float gain) {
-        if (mDrawType != DrawType.APPS || mApps == null || mApps.isEmpty() || mFingerDriving || mAnimationHiding) {
+        if (mDrawType != DrawType.APPS || mApps == null || mApps.isEmpty() || mFingerDriving || mAnimationHiding || mAdjusting) {
             return; // a finger already drives the magnifier
         }
         clearAnimation();
@@ -614,7 +885,14 @@ public class LensView extends View implements GridAccessibility.Host {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (mDrawType == DrawType.APPS && mAdjusting) {
+            return adjustTouch(event);
+        }
         if (mDrawType == DrawType.APPS) {
+            int a = event.getActionMasked();
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_POINTER_DOWN) {
+                removeCallbacks(mHoldEmpty);
+            }
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN: {
                     if (mJoystickDriving || mAnimationHiding) {
@@ -623,6 +901,9 @@ public class LensView extends View implements GridAccessibility.Host {
                     float edge = LensCalculator.convertDpToPixel(EDGE_STRIP_DP, getContext());
                     if (event.getX() < edge || event.getX() > getWidth() - edge) {
                         return false; // a Back swipe from the screen edge: never magnify or open anything
+                    }
+                    if (!fingerMayStart(event.getX(), event.getY())) {
+                        return false; // outside the tray: the finger does nothing here, the joystick is for that
                     }
                     mFingerDriving = true;
                     if (mVelocity != null) mVelocity.recycle();
@@ -640,12 +921,21 @@ public class LensView extends View implements GridAccessibility.Host {
                     }
                     mSelectIndex = -1;
                     mMoving = false;
+                    // holding still on an empty spot between apps opens adjust mode (a plain hold shows no magnifier)
+                    removeCallbacks(mHoldEmpty);
+                    if (mAdjustListener != null && mGridArea.contains(mTouchX, mTouchY)
+                            && hitTest(mTouchX, mTouchY, new RectF()) < 0) {
+                        postDelayed(mHoldEmpty, HOLD_EMPTY_MS);
+                    }
                     invalidate();
                     return true;
                 }
                 case MotionEvent.ACTION_MOVE: {
                     if (!mFingerDriving) {
                         return true;
+                    }
+                    if (Math.hypot(event.getX() - mTouchX, event.getY() - mTouchY) > mTouchSlop) {
+                        removeCallbacks(mHoldEmpty);
                     }
                     if (mVelocity != null) mVelocity.addMovement(event);
                     if (!mMoving && Math.sqrt(Math.pow(event.getX() - mTouchX, 2) + Math.pow(event.getY() - mTouchY, 2)) > mTouchSlop) {
@@ -909,7 +1199,7 @@ public class LensView extends View implements GridAccessibility.Host {
         final float tx = trayX();
         final float ty = trayY();
         // read once per frame, not once per icon
-        final float distortion = mSettings.getFloat(Settings.KEY_DISTORTION_FACTOR) * (mJoystickDriving ? JOYSTICK_ZOOM : 1f);
+        final float distortion = currentDistortion() * (mJoystickDriving ? JOYSTICK_ZOOM : 1f);
         final float scale = mSettings.getFloat(Settings.KEY_SCALE_FACTOR);
         mGridArea.set(mInsets.left, gridTop, getWidth() - mInsets.right, getHeight() - gridBottom);
         mGridTopUsed = gridTop;
@@ -1046,6 +1336,7 @@ public class LensView extends View implements GridAccessibility.Host {
 
     // App name, cancel pill, travelling dot and crosshair: drawn after the tray clip is lifted, so never cut by it
     private void drawOverlays(Canvas canvas) {
+        drawAdjustRing(canvas);
         if (mRectToSelect != null && mDrawType == DrawType.APPS && mApps != null && mSelectIndex >= 0) {
             drawAppName(canvas, mRectToSelect);
         }
@@ -1135,6 +1426,13 @@ public class LensView extends View implements GridAccessibility.Host {
                 return;
             }
             canvas.drawBitmap(appIcon, mIconSrc, rect, mPaintIcons);
+            if (index == mHighlightIndex) {
+                float d = getResources().getDisplayMetrics().density;
+                mPaintHighlight.setStyle(Paint.Style.STROKE);
+                mPaintHighlight.setStrokeWidth(3f * d);
+                mPaintHighlight.setColor(androidx.core.content.ContextCompat.getColor(getContext(), R.color.brandAccent));
+                canvas.drawCircle(rect.centerX(), rect.centerY(), rect.width() / 2f + 5f * d, mPaintHighlight);
+            }
             drawUsageHalo(canvas, rect, index);
             drawGridName(canvas, rect, index);
             drawNotificationDot(canvas, rect, index);
@@ -1289,7 +1587,39 @@ public class LensView extends View implements GridAccessibility.Host {
         }
     }
 
+    // ---- thumb test: instead of opening an app, report what was picked and where the finger was
+    public interface PickListener {
+        void onPick(int index, float touchX, float touchY, boolean joystick);
+    }
+
+    private PickListener mPickListener;
+    private int mHighlightIndex = -1;
+    private final Paint mPaintHighlight = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    public void setPickListener(PickListener listener) {
+        mPickListener = listener;
+    }
+
+    /** The app to ring in the accent colour (the thumb test's target), or -1. */
+    public void setHighlightIndex(int index) {
+        mHighlightIndex = index;
+        invalidate();
+    }
+
+    /** Where an app sits on the grid at rest, without the magnifier. */
+    public boolean getRestRect(int index, RectF out) {
+        return restRect(index, out);
+    }
+
+    public RectF getGridArea() {
+        return new RectF(mGridArea);
+    }
+
     private void launchApp() {
+        if (mPickListener != null) {
+            mPickListener.onPick(mSelectIndex, mTouchX, mTouchY, mJoystickDriving);
+            return;
+        }
         if (mPackageManager != null && mApps != null && mSelectIndex >= 0 && mSelectIndex < mApps.size()) {
             AppUtil.launchComponent(
                     getContext(),

@@ -212,6 +212,14 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
     SwitchCompat mSplitLine;
     @BindView(R.id.switch_magnet)
     SwitchCompat mMagnet;
+    @BindView(R.id.layout_adjust_home)
+    View mAdjustHomeRow;
+    @BindView(R.id.layout_thumb_test)
+    View mThumbTestRow;
+    @BindView(R.id.layout_fine_tune)
+    View mFineTuneRow;
+    @BindView(R.id.text_view_fine_tune)
+    TextView mFineTuneValue;
     @BindView(R.id.group_focus_row_size)
     View mGroupFocusRowSize;
     @BindView(R.id.layout_focus_row_size)
@@ -307,10 +315,57 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
     public SettingsFragment() {
     }
 
-    public static SettingsFragment newInstance() {
+    // Settings has three tabs: Home (what you see) and Controls (how you reach apps) are both this page with only their
+    // own sections shown; Apps is AppsFragment
+    public static final int PAGE_HOME = 0;
+    public static final int PAGE_CONTROLS = 1;
+    private int mPage = PAGE_HOME;
+
+    public static SettingsFragment newInstance(int page) {
         SettingsFragment settingsFragment = new SettingsFragment();
-        // Include potential bundle extras here
+        Bundle args = new Bundle();
+        args.putInt("page", page);
+        settingsFragment.setArguments(args);
         return settingsFragment;
+    }
+
+    public int getPage() {
+        return mPage;
+    }
+
+    /** True for the sections that belong on the Controls tab. */
+    public static boolean isControlsSection(int titleRes) {
+        return titleRes == R.string.settings_group_lens || titleRes == R.string.settings_group_one_hand;
+    }
+
+    // hide the sections that belong to the other tab: a section is its title (or the row that wraps it) and its card
+    private void showOnlyThisPage(View root) {
+        ViewGroup column = (ViewGroup) ((ViewGroup) root).getChildAt(0);
+        String lens = getString(R.string.settings_group_lens);
+        String oneHand = getString(R.string.settings_group_one_hand);
+        boolean controls = false;
+        for (int i = 0; i < column.getChildCount(); i++) {
+            View child = column.getChildAt(i);
+            String title = sectionTitle(child);
+            if (title != null) {
+                controls = title.equalsIgnoreCase(lens) || title.equalsIgnoreCase(oneHand);
+            }
+            boolean mine = (mPage == PAGE_CONTROLS) == controls;
+            child.setVisibility(mine ? child.getVisibility() : View.GONE);
+        }
+    }
+
+    // the text of a section title, whether it is a plain TextView or already wrapped with its "Reset"
+    private static String sectionTitle(View v) {
+        if (v instanceof TextView && !(v instanceof CompoundButton) && ((TextView) v).getLetterSpacing() > 0.05f) {
+            return ((TextView) v).getText().toString();
+        }
+        if (v instanceof android.widget.LinearLayout && ((ViewGroup) v).getChildCount() == 2
+                && ((ViewGroup) v).getChildAt(0) instanceof TextView
+                && ((TextView) ((ViewGroup) v).getChildAt(0)).getLetterSpacing() > 0.05f) {
+            return ((TextView) ((ViewGroup) v).getChildAt(0)).getText().toString();
+        }
+        return null;
     }
 
     @Nullable
@@ -318,7 +373,11 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
     public View onCreateView(LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_settings, container, false);
         ButterKnife.bind(this, view);
+        if (getArguments() != null) {
+            mPage = getArguments().getInt("page", PAGE_HOME);
+        }
         addSectionResets(view);
+        showOnlyThisPage(view);
         mSettings = new Settings(getActivity());
         setupViews();
         assignValues();
@@ -331,6 +390,14 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         if (getActivity() != null && getActivity() instanceof SettingsActivity) {
             ((SettingsActivity) getActivity()).setSettingsInterface(this);
         }
+    }
+
+    @Override
+    public void onDetach() {
+        if (getActivity() instanceof SettingsActivity) {
+            ((SettingsActivity) getActivity()).removeSettingsInterface(this); // the pager may drop and remake this page
+        }
+        super.onDetach();
     }
 
     private void setupViews() {
@@ -495,6 +562,28 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                 pickFocusApps();
             }
         });
+        mAdjustHomeRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // go home and adjust there, on the real apps
+                startActivity(new android.content.Intent(requireContext(), HomeActivity.class)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra(HomeActivity.EXTRA_ADJUST, true));
+                requireActivity().finish();
+            }
+        });
+        mThumbTestRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(requireContext(), ThumbTestActivity.class));
+            }
+        });
+        mFineTuneRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showFineTune();
+            }
+        });
         mMagnet.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
@@ -602,7 +691,127 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         });
     }
 
+    // ---- Fine-tune: the four exact values, for anyone who wants numbers (adjust on home covers most people)
+
+    private void showFineTuneValue() {
+        if (mFineTuneValue != null) {
+            mFineTuneValue.setText(getString(R.string.setting_fine_tune_value,
+                    String.valueOf(Math.round(mSettings.getFloat(Settings.KEY_ICON_SIZE))),
+                    String.valueOf(mSettings.getFloat(Settings.KEY_DISTORTION_FACTOR))));
+        }
+    }
+
+    private interface Fine {
+        String show(int progress);
+
+        void save(int progress);
+    }
+
+    private void showFineTune() {
+        float d = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout box = new android.widget.LinearLayout(requireContext());
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding((int) (24 * d), (int) (8 * d), (int) (24 * d), 0);
+        addFine(box, R.string.setting_min_icon_size, Settings.MAX_ICON_SIZE,
+                Math.round(mSettings.getFloat(Settings.KEY_ICON_SIZE) - Settings.MIN_ICON_SIZE), new Fine() {
+                    public String show(int p) {
+                        return Math.round(p + Settings.MIN_ICON_SIZE) + " dp";
+                    }
+
+                    public void save(int p) {
+                        mSettings.save(Settings.KEY_ICON_SIZE, p + Settings.MIN_ICON_SIZE);
+                    }
+                });
+        addFine(box, R.string.setting_distortion_factor, Settings.MAX_DISTORTION_FACTOR,
+                Math.round((mSettings.getFloat(Settings.KEY_DISTORTION_FACTOR) - Settings.MIN_DISTORTION_FACTOR) * 2), new Fine() {
+                    public String show(int p) {
+                        return String.valueOf(p / 2f + Settings.MIN_DISTORTION_FACTOR);
+                    }
+
+                    public void save(int p) {
+                        mSettings.save(Settings.KEY_DISTORTION_FACTOR, p / 2f + Settings.MIN_DISTORTION_FACTOR);
+                    }
+                });
+        addFine(box, R.string.fine_tune_extra, Settings.MAX_SCALE_FACTOR,
+                Math.round((mSettings.getFloat(Settings.KEY_SCALE_FACTOR) - Settings.MIN_SCALE_FACTOR) * 5), new Fine() {
+                    public String show(int p) {
+                        return String.valueOf(p / 5f + Settings.MIN_SCALE_FACTOR);
+                    }
+
+                    public void save(int p) {
+                        mSettings.save(Settings.KEY_SCALE_FACTOR, p / 5f + Settings.MIN_SCALE_FACTOR);
+                    }
+                });
+        addFine(box, R.string.setting_animation_time, Settings.MAX_ANIMATION_TIME,
+                (int) ((mSettings.getLong(Settings.KEY_ANIMATION_TIME) - Settings.MIN_ANIMATION_TIME) * 2), new Fine() {
+                    public String show(int p) {
+                        return (p / 2 + Settings.MIN_ANIMATION_TIME) + " ms";
+                    }
+
+                    public void save(int p) {
+                        mSettings.save(Settings.KEY_ANIMATION_TIME, (long) (p / 2 + Settings.MIN_ANIMATION_TIME));
+                    }
+                });
+        new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                .setTitle(R.string.setting_fine_tune_title)
+                .setView(box)
+                .setPositiveButton(R.string.adjust_done, null)
+                .setNeutralButton(R.string.adjust_default, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        mSettings.save(Settings.KEY_ICON_SIZE, Settings.DEFAULT_ICON_SIZE);
+                        mSettings.save(Settings.KEY_DISTORTION_FACTOR, Settings.DEFAULT_DISTORTION_FACTOR);
+                        mSettings.save(Settings.KEY_SCALE_FACTOR, Settings.DEFAULT_SCALE_FACTOR);
+                        mSettings.save(Settings.KEY_ANIMATION_TIME, Settings.DEFAULT_ANIMATION_TIME);
+                    }
+                })
+                .setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+                    @Override
+                    public void onDismiss(android.content.DialogInterface dialog) {
+                        showFineTuneValue();
+                    }
+                })
+                .show();
+    }
+
+    private void addFine(android.widget.LinearLayout box, int title, int max, int progress, final Fine fine) {
+        float d = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout head = new android.widget.LinearLayout(requireContext());
+        head.setPadding(0, (int) (14 * d), 0, 0);
+        TextView name = new TextView(requireContext());
+        name.setText(title);
+        name.setTextSize(15f);
+        head.addView(name, new android.widget.LinearLayout.LayoutParams(0, -2, 1f));
+        final TextView value = new TextView(requireContext());
+        value.setTextSize(15f);
+        value.setText(fine.show(progress));
+        head.addView(value);
+        box.addView(head);
+        android.widget.SeekBar bar = new android.widget.SeekBar(requireContext());
+        bar.setMax(max);
+        bar.setProgress(Math.max(0, Math.min(max, progress)));
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar seekBar, int p, boolean fromUser) {
+                value.setText(fine.show(p));
+                if (fromUser) {
+                    fine.save(p);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar seekBar) {
+            }
+        });
+        box.addView(bar);
+    }
+
     private void assignValues() {
+        showFineTuneValue();
         mIconPackTextView.setText(mSettings.getString(Settings.KEY_ICON_PACK_LABEL_NAME));
         String highlightColor = "#" + mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR).substring(3);
         String homeLauncher = "";
@@ -835,6 +1044,12 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
     @Override
     public void onDefaultsReset() {
         resetToDefault();
+        if (mPage == PAGE_CONTROLS) {
+            mSettings.save(Settings.KEY_ICON_SIZE, Settings.DEFAULT_ICON_SIZE);
+            mSettings.save(Settings.KEY_DISTORTION_FACTOR, Settings.DEFAULT_DISTORTION_FACTOR);
+            mSettings.save(Settings.KEY_SCALE_FACTOR, Settings.DEFAULT_SCALE_FACTOR);
+            mSettings.save(Settings.KEY_ANIMATION_TIME, Settings.DEFAULT_ANIMATION_TIME);
+        }
         assignValues();
     }
 
@@ -977,7 +1192,9 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                 Settings.KEY_LAST_ROW, Settings.KEY_WEATHER, Settings.KEY_FOCUS_ROW_SIZE});
         SECTION_KEYS.put(R.string.settings_group_lens, new String[]{Settings.KEY_SHOW_NAME_APP_HOVER,
                 Settings.KEY_SHOW_TOUCH_SELECTION, Settings.KEY_VIBRATE_APP_HOVER, Settings.KEY_VIBRATE_APP_LAUNCH,
-                Settings.KEY_HIGHLIGHT_COLOR, Settings.KEY_FLICK_CANCEL});
+                Settings.KEY_HIGHLIGHT_COLOR, Settings.KEY_FLICK_CANCEL,
+                // and the magnifier itself, so Reset here always brings back how it looked at first
+                Settings.KEY_ICON_SIZE, Settings.KEY_DISTORTION_FACTOR, Settings.KEY_SCALE_FACTOR, Settings.KEY_ANIMATION_TIME});
         SECTION_KEYS.put(R.string.settings_group_one_hand, new String[]{Settings.KEY_BOTTOM_LAYOUT, Settings.KEY_MAGNIFIER_DOT,
                 Settings.KEY_JOYSTICK, Settings.KEY_JOYSTICK_STYLE, Settings.KEY_JOYSTICK_SPEED, Settings.KEY_LEFT_HANDED,
                 Settings.KEY_GESTURE_PAD, Settings.KEY_PAD_STYLE, Settings.KEY_PAD_HAPTICS, Settings.KEY_SPLIT_LINE, Settings.KEY_ZONE_DOT, Settings.KEY_CROSSHAIR, Settings.KEY_MAGNET, Settings.KEY_MAGNET_STRENGTH});

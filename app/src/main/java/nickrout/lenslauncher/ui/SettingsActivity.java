@@ -86,14 +86,6 @@ public class SettingsActivity extends BaseActivity
     private ColorChooserDialog mBackgroundColorDialog;
     private ColorChooserDialog mHighlightColorDialog;
 
-    public interface LensInterface {
-        void onDefaultsReset();
-    }
-    private LensInterface mLensInterface;
-    public void setLensInterface(LensInterface lensInterface) {
-        mLensInterface = lensInterface;
-    }
-
     public interface AppsInterface {
         void onDefaultsReset();
         void onAppsUpdated(ArrayList<App> apps);
@@ -107,9 +99,31 @@ public class SettingsActivity extends BaseActivity
         void onDefaultsReset();
         void onValuesUpdated();
     }
-    private SettingsInterface mSettingsInterface;
+    // the Home and Controls tabs are two SettingsFragments: both hear about changes
+    private final java.util.List<SettingsInterface> mSettingsListeners = new java.util.ArrayList<>();
+    private final SettingsInterface mSettingsInterface = new SettingsInterface() {
+        @Override
+        public void onDefaultsReset() {
+            for (SettingsInterface s : new java.util.ArrayList<>(mSettingsListeners)) {
+                s.onDefaultsReset();
+            }
+        }
+
+        @Override
+        public void onValuesUpdated() {
+            for (SettingsInterface s : new java.util.ArrayList<>(mSettingsListeners)) {
+                s.onValuesUpdated();
+            }
+        }
+    };
     public void setSettingsInterface(SettingsInterface settingsInterface) {
-        mSettingsInterface = settingsInterface;
+        if (!mSettingsListeners.contains(settingsInterface)) {
+            mSettingsListeners.add(settingsInterface);
+        }
+    }
+
+    public void removeSettingsInterface(SettingsInterface settingsInterface) {
+        mSettingsListeners.remove(settingsInterface);
     }
 
     @Override
@@ -141,10 +155,7 @@ public class SettingsActivity extends BaseActivity
             @Override
             public void onPageSelected(int position) {
                 switch (position) {
-                    case 1:
-                        mSortFab.show();
-                        break;
-                    default:
+                    default: // the Apps tab has its own order control now; the floating button stays hidden
                         mSortFab.hide();
                         break;
                 }
@@ -229,7 +240,7 @@ public class SettingsActivity extends BaseActivity
 
     private void revealHit(SettingsSearch.Hit hit) {
         for (androidx.fragment.app.Fragment f : getSupportFragmentManager().getFragments()) {
-            boolean match = (hit.getPage() == 0 && f instanceof LensFragment) || (hit.getPage() == 2 && f instanceof SettingsFragment);
+            boolean match = f instanceof SettingsFragment && ((SettingsFragment) f).getPage() == hit.getPage();
             if (match && f.getView() != null) {
                 if (!SettingsSearch.reveal(f.getView(), hit)) {
                     android.widget.Toast.makeText(this, R.string.settings_search_hidden, android.widget.Toast.LENGTH_SHORT).show();
@@ -278,22 +289,12 @@ public class SettingsActivity extends BaseActivity
                 overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right);
                 return true;
             case R.id.menu_item_reset_default_settings:
-                switch (mViewPager.getCurrentItem()) {
-                    case 0:
-                        if (mLensInterface != null) {
-                            mLensInterface.onDefaultsReset();
-                        }
-                        break;
-                    case 1:
-                        if (mAppsInterface != null) {
-                            mAppsInterface.onDefaultsReset();
-                        }
-                        break;
-                    case 2:
-                        if (mSettingsInterface != null) {
-                            mSettingsInterface.onDefaultsReset();
-                        }
-                        break;
+                if (mViewPager.getCurrentItem() == 2) {
+                    if (mAppsInterface != null) {
+                        mAppsInterface.onDefaultsReset();
+                    }
+                } else {
+                    mSettingsInterface.onDefaultsReset();
                 }
                 Snackbar.make(mToolbar, getString(R.string.snackbar_reset_successful), Snackbar.LENGTH_LONG).show();
                 return true;
@@ -334,7 +335,7 @@ public class SettingsActivity extends BaseActivity
         sendBroadcast(nightModeIntent);
     }
 
-    private void showSortTypeDialog() {
+    public void showSortTypeDialog() {
         final List<AppSorter.SortType> sortTypes = new ArrayList<>(EnumSet.allOf(AppSorter.SortType.class));
         final List<String> sortTypeStrings = new ArrayList<>();
         for (int i = 0; i < sortTypes.size(); i++) {
@@ -598,11 +599,11 @@ public class SettingsActivity extends BaseActivity
         public Fragment getItem(int position) {
             switch (position) {
                 case 0:
-                    return LensFragment.newInstance();
+                    return SettingsFragment.newInstance(SettingsFragment.PAGE_HOME);
                 case 1:
-                    return AppsFragment.newInstance();
+                    return SettingsFragment.newInstance(SettingsFragment.PAGE_CONTROLS);
                 case 2:
-                    return SettingsFragment.newInstance();
+                    return AppsFragment.newInstance();
             }
             return new Fragment();
         }
@@ -616,11 +617,11 @@ public class SettingsActivity extends BaseActivity
         public CharSequence getPageTitle(int position) {
             switch (position) {
                 case 0:
-                    return mContext.getResources().getString(R.string.tab_lens);
+                    return mContext.getResources().getString(R.string.tab_home);
                 case 1:
-                    return mContext.getResources().getString(R.string.tab_apps);
+                    return mContext.getResources().getString(R.string.tab_controls);
                 case 2:
-                    return mContext.getResources().getString(R.string.tab_settings);
+                    return mContext.getResources().getString(R.string.tab_apps);
             }
             return super.getPageTitle(position);
         }

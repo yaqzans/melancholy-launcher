@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.os.Bundle
 import android.util.AttributeSet
 import android.view.View
@@ -17,9 +18,10 @@ import kotlin.math.hypot
 import kotlin.math.max
 
 /**
- * First-run walkthrough (docs/mockups/tour-v2.png): nine short pages - magnifier, usage rings, joystick, gesture pad,
- * pins, widgets, home, customising - each ending with where to change it and which permission it needs; the last page
- * lists every permission with a tap-to-allow row (and the default home app). Skippable. Shown once when the launcher first opens as home;
+ * First-run walkthrough (docs/mockups/tour-v3.png): eight short pages - magnifier, usage rings, joystick, gesture
+ * line, pins, widgets, home, set it up. Each picture is a small phone showing the thumb, the move and the result. A small
+ * info mark by the title shows where to change it (and what it needs) only when tapped; the last page lists every
+ * permission with a tap-to-allow row and says once that everything can be changed in Settings. Skippable. Shown once when the launcher first opens as home;
  * Settings > Launcher > "Show the tour again" reopens it.
  */
 class WalkthroughActivity : AppCompatActivity() {
@@ -30,8 +32,8 @@ class WalkthroughActivity : AppCompatActivity() {
     private lateinit var body: TextView
     private lateinit var next: TextView
     private lateinit var skip: TextView
-    private lateinit var change: TextView
-    private lateinit var needs: TextView
+    private lateinit var tip: TextView
+    private lateinit var info: TextView
     private lateinit var setupScroll: View
     private lateinit var setup: android.widget.LinearLayout
     private lateinit var dots: List<View>
@@ -39,15 +41,13 @@ class WalkthroughActivity : AppCompatActivity() {
     // page order; WalkthroughArtView.page uses the same numbers
     private val titles = intArrayOf(R.string.tour_title_lens, R.string.tour_title_rings, R.string.tour_title_joystick,
         R.string.tour_title_pad, R.string.tour_title_pins, R.string.tour_title_panels, R.string.tour_title_home,
-        R.string.tour_title_yours, R.string.tour_title_setup)
+        R.string.tour_title_setup)
     private val bodies = intArrayOf(R.string.tour_body_lens, R.string.tour_body_rings, R.string.tour_body_joystick,
         R.string.tour_body_pad, R.string.tour_body_pins, R.string.tour_body_panels, R.string.tour_body_home,
-        R.string.tour_body_yours, R.string.tour_body_setup)
-    private val changes = intArrayOf(R.string.tour_change_lens, R.string.tour_change_rings, R.string.tour_change_joystick,
-        R.string.tour_change_pad, R.string.tour_change_pins, R.string.tour_change_panels, R.string.tour_change_home,
-        R.string.tour_change_yours, R.string.tour_change_setup)
-    private val needsText = intArrayOf(0, R.string.tour_needs_rings, 0, R.string.tour_needs_pad, 0, R.string.tour_needs_panels,
-        R.string.tour_needs_home, 0, 0)
+        R.string.tour_body_setup)
+    // what the info mark says: where to change it, and what it needs (0 = no info mark)
+    private val tips = intArrayOf(R.string.tour_tip_lens, R.string.tour_tip_rings, R.string.tour_tip_joystick,
+        R.string.tour_tip_pad, 0, R.string.tour_tip_panels, R.string.tour_tip_home, 0)
     private val last get() = titles.size - 1
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,8 +61,12 @@ class WalkthroughActivity : AppCompatActivity() {
         body = findViewById(R.id.tour_body)
         next = findViewById(R.id.tour_next)
         skip = findViewById(R.id.tour_skip)
-        change = findViewById(R.id.tour_change)
-        needs = findViewById(R.id.tour_needs)
+        tip = findViewById(R.id.tour_tip)
+        info = findViewById(R.id.tour_info)
+        info.setOnClickListener {
+            tip.visibility = if (tip.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (tip.visibility == View.VISIBLE) { tip.alpha = 0f; tip.animate().alpha(1f).setDuration(160).start() }
+        }
         setupScroll = findViewById(R.id.tour_setup_scroll)
         setup = findViewById(R.id.tour_setup)
         val dotRow = findViewById<android.widget.LinearLayout>(R.id.tour_dots)
@@ -93,9 +97,9 @@ class WalkthroughActivity : AppCompatActivity() {
         art.page = p
         title.setText(titles[p])
         body.setText(bodies[p])
-        change.setText(changes[p])
-        needs.visibility = if (needsText[p] != 0) View.VISIBLE else View.GONE
-        if (needsText[p] != 0) needs.setText(needsText[p])
+        tip.visibility = View.GONE
+        info.visibility = if (tips[p] != 0) View.VISIBLE else View.GONE
+        if (tips[p] != 0) tip.setText(tips[p])
         art.visibility = if (p == last) View.INVISIBLE else View.VISIBLE
         setupScroll.visibility = if (p == last) View.VISIBLE else View.GONE
         body.minLines = if (p == last) 1 else 4 // the permission list needs the room
@@ -107,7 +111,7 @@ class WalkthroughActivity : AppCompatActivity() {
             v.layoutParams = v.layoutParams.apply { width = ((if (i == p) 18 else 6) * d).toInt() }
             v.alpha = if (i == p) 1f else 0.3f
         }
-        for (v in listOf(art, title, body, change, needs, setupScroll)) {
+        for (v in listOf(art, title, body, setupScroll)) {
             v.alpha = 0f
             v.animate().alpha(1f).setDuration(260).start()
         }
@@ -231,7 +235,10 @@ class WalkthroughActivity : AppCompatActivity() {
 
 }
 
-/** The illustration for each walkthrough page, drawn in the Pollex hairline style. */
+/**
+ * The picture for each tour page (docs/mockups/tour-v3.png): a small phone showing your thumb, what you do and what
+ * happens. Drawn, not screenshots, so it never shows anyone's own apps.
+ */
 class WalkthroughArtView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -243,210 +250,206 @@ class WalkthroughArtView @JvmOverloads constructor(
 
     private val d = resources.displayMetrics.density
     private val ink = Color.rgb(245, 245, 247)
+    private val mute = Color.rgb(142, 142, 147)
     private val accent = Color.rgb(224, 100, 58)
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = 1.3f * d; strokeCap = Paint.Cap.ROUND
-        color = Color.argb(70, 245, 245, 247)
-    }
-    private val arrow = Paint(line).apply { color = Color.argb(150, 245, 245, 247) }
-    private val dashed = Paint(line).apply { pathEffect = DashPathEffect(floatArrayOf(3f * d, 5f * d), 0f) }
-    private val ring = Paint(line).apply { color = Color.argb(130, 245, 245, 247) }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(185, 185, 190); textSize = 13f * d; textAlign = Paint.Align.CENTER
-    }
+    private val appColors = intArrayOf(
+        0xFFE94B3C.toInt(), 0xFF3B82F6.toInt(), 0xFF22C55E.toInt(), 0xFFF59E0B.toInt(), 0xFFA855F7.toInt(),
+        0xFFEC4899.toInt(), 0xFF14B8A6.toInt(), 0xFFEAB308.toInt(), 0xFFF97316.toInt(), 0xFF64748B.toInt(),
+        0xFF0EA5E9.toInt(), 0xFFD946EF.toInt(),
+    )
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val r = RectF()
+
+    // the phone: 150 x 266 units, scaled to fit the view, centred
+    private var s = 1f
+    private var ox = 0f
+    private var oy = 0f
+    private fun X(v: Float) = ox + v * s
+    private fun Y(v: Float) = oy + v * s
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        s = minOf(width / 190f, height / 290f)
+        ox = (width - 150 * s) / 2f
+        oy = (height - 280 * s) / 2f // a little room under the phone for the "notifications" label
         when (page) {
-            0 -> {
-                lensGrid(canvas, width / 2f, height / 2f, 1f)
-                canvas.drawCircle(width / 2f, height / 2f, 22f * d, ring)
-            }
-            1 -> ringsArt(canvas)
+            0 -> { phone(canvas, 1); grid(canvas, 75f, 138f, 1.1f); thumb(canvas, 82f, 148f, -35f); tag(canvas, 75f, 60f, R.string.tour_art_lift) }
+            1 -> { phone(canvas, 1); grid(canvas, -1f, -1f, 0f, rings = true) }
             2 -> {
-                // focus exactly on a grid point (column 1, row 0) so the dot sits on the magnified app
-                val step = minOf(width, height) / 8f
-                val fx = width / 2f - 2 * step
-                val fy = height / 2f - 3 * step
-                val jx = width * 0.82f
-                val jy = height * 0.88f
-                lensGrid(canvas, fx, fy, 0.55f)
-                val p = Path().apply { moveTo(jx, jy); cubicTo(jx - 30 * d, jy - 60 * d, fx + 80 * d, fy + 90 * d, fx, fy) }
-                canvas.drawPath(p, dashed)
-                cross(canvas, jx, jy)
-                dotPaint.color = ink
-                canvas.drawCircle(fx, fy, 6f * d, dotPaint)
+                phone(canvas, 1); grid(canvas, 30f, 88f, 1f)
+                stroke.color = Color.argb(90, 245, 245, 247); stroke.strokeWidth = 1.4f * d
+                stroke.pathEffect = DashPathEffect(floatArrayOf(3f * d, 4f * d), 0f)
+                val p = Path().apply { moveTo(X(118f), Y(238f)); cubicTo(X(108f), Y(188f), X(70f), Y(138f), X(34f), Y(94f)) }
+                canvas.drawPath(p, stroke); stroke.pathEffect = null
+                cross(canvas, X(30f), Y(88f))
+                thumb(canvas, 122f, 234f, -20f)
             }
-            4 -> pinsArt(canvas)
-            5 -> panels(canvas)
-            6 -> homeArt(canvas)
-            7 -> settingsArt(canvas)
-            else -> {
-                val cx = width / 2f
-                val cy = height / 2f
-                val half = 112f * d
-                canvas.drawLine(cx - half, cy, cx + half, cy, line)
-                arrowTo(canvas, cx, cy - 20 * d, cx, cy - 60 * d)
-                arrowTo(canvas, cx, cy + 20 * d, cx, cy + 60 * d)
-                arrowTo(canvas, cx - 32 * d, cy, cx - 66 * d, cy)
-                arrowTo(canvas, cx + 32 * d, cy, cx + 66 * d, cy)
-                canvas.drawText(context.getString(R.string.pad_lock), cx, cy - 76 * d, label)
-                canvas.drawText(context.getString(R.string.pad_notifications), cx, cy + 90 * d, label)
-                canvas.drawText(context.getString(R.string.pad_app_list), cx - 112 * d, cy - 18 * d, label)
-                canvas.drawText(context.getString(R.string.pad_widgets), cx + 112 * d, cy - 18 * d, label)
+            3 -> {
+                phone(canvas, 1); grid(canvas, -1f, -1f, 0f, dim = true)
+                arrow(canvas, 56f, 244f, 22f, 244f); arrow(canvas, 70f, 244f, 104f, 244f)
+                arrow(canvas, 63f, 238f, 63f, 212f); arrow(canvas, 63f, 250f, 63f, 262f)
+                label(canvas, 30f, 234f, R.string.pad_app_list); label(canvas, 98f, 234f, R.string.pad_widgets)
+                label(canvas, 63f, 206f, R.string.pad_lock); label(canvas, 63f, 278f, R.string.pad_notifications)
+                thumb(canvas, 60f, 242f, 0f)
+            }
+            4 -> pinsPhone(canvas)
+            5 -> widgetsPhone(canvas)
+            6 -> {
+                phone(canvas, 1); grid(canvas, -1f, -1f, 0f)
+                stroke.color = accent; stroke.strokeWidth = 1.4f * d
+                stroke.pathEffect = DashPathEffect(floatArrayOf(3f * d, 3f * d), 0f)
+                canvas.drawCircle(X(75f), Y(29f), 16f * s, stroke); stroke.pathEffect = null
+                tag(canvas, 75f, 60f, R.string.tour_art_home_tap)
             }
         }
     }
 
-    private val card = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 30, 33) }
-    private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(87, 83, 79) }
-    private val rect = android.graphics.RectF()
+    private fun phone(canvas: Canvas, kind: Int) {
+        r.set(X(0f), Y(0f), X(150f), Y(266f))
+        fill.color = Color.rgb(20, 20, 22); canvas.drawRoundRect(r, 20f * s, 20f * s, fill)
+        stroke.color = Color.rgb(46, 46, 51); stroke.strokeWidth = 2f * d; canvas.drawRoundRect(r, 20f * s, 20f * s, stroke)
+        if (kind == 1) {
+            text.color = ink; text.textSize = 17f * s
+            text.typeface = android.graphics.Typeface.create("sans-serif-thin", android.graphics.Typeface.NORMAL)
+            canvas.drawText("3:24", X(75f), Y(34f), text)
+            text.typeface = android.graphics.Typeface.DEFAULT
+            text.color = Color.rgb(185, 185, 190); text.textSize = 6.5f * s
+            canvas.drawText(android.text.format.DateFormat.format("EEEE, d MMMM", System.currentTimeMillis()).toString(), X(75f), Y(46f), text)
+            stroke.color = Color.argb(90, 245, 245, 247); stroke.strokeWidth = 1f * d
+            canvas.drawLine(X(14f), Y(244f), X(100f), Y(244f), stroke)
+            canvas.drawLine(X(108f), Y(234f), X(108f), Y(254f), stroke)
+        }
+    }
 
-    // a few app icons, the most used with the brightest ring (usage rings)
-    private fun ringsArt(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        val step = 58f * d
-        val strength = floatArrayOf(0f, 0.9f, 0.2f, 0.5f, 0f, 1f, 0f, 0.35f, 0.7f)
-        val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(87, 83, 79) }
-        for (i in 0 until 9) {
-            val x = cx + (i % 3 - 1) * step
-            val y = cy + (i / 3 - 1) * step
-            canvas.drawCircle(x, y, 17f * d, icon)
-            if (strength[i] > 0f) {
-                val halo = Paint(ring).apply {
-                    strokeWidth = (1.2f + 1.6f * strength[i]) * d
-                    color = Color.argb((60 + 195 * strength[i]).toInt(), 245, 245, 247)
-                }
-                canvas.drawCircle(x, y, 23f * d, halo)
+    // 7 x 8 apps; (fx, fy) is the magnifier, or -1 for none
+    private fun grid(canvas: Canvas, fx: Float, fy: Float, strength: Float, rings: Boolean = false, dim: Boolean = false) {
+        val ringLevels = floatArrayOf(0.9f, 0f, 0f, 0.5f, 0f, 0f, 0.25f, 0f, 0.7f, 0f)
+        for (row in 0 until 8) for (col in 0 until 7) {
+            var x = 20f + col * 18.3f
+            var y = 70f + row * 19f
+            var k = 1f
+            if (fx >= 0) {
+                val dx = x - fx
+                val dy = y - fy
+                val dist = kotlin.math.hypot(dx, dy)
+                val near = maxOf(0f, 1f - dist / 62f)
+                k = 1f + strength * 1.7f * near * near
+                val pull = 1f - 0.3f * near
+                x = fx + dx * pull
+                y = fy + dy * pull
+            }
+            val i = row * 7 + col
+            fill.color = appColors[i % appColors.size]
+            fill.alpha = if (dim) 70 else 255
+            canvas.drawCircle(X(x), Y(y), 5f * k * s, fill)
+            fill.alpha = 255
+            val level = ringLevels[i % ringLevels.size]
+            if (rings && level > 0f) {
+                stroke.color = ink; stroke.alpha = (255 * level).toInt(); stroke.strokeWidth = (0.8f + level * 1.4f) * s
+                canvas.drawCircle(X(x), Y(y), (5f * k + 3f) * s, stroke)
+                stroke.alpha = 255
             }
         }
     }
 
-    // the app list: a "Pinned" group on top, and the menu you get by holding an app
-    private fun pinsArt(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        val left = cx - 120f * d
-        val small = Paint(label).apply { textAlign = Paint.Align.LEFT; textSize = 11f * d; letterSpacing = 0.08f }
-        canvas.drawText(context.getString(R.string.tour_art_pinned), left, cy - 84f * d, small)
-        val icon = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (i in 0 until 5) {
-            val y = cy - 58f * d + i * 34f * d
-            icon.color = if (i < 2) accent else Color.rgb(87, 83, 79)
-            canvas.drawCircle(left + 12f * d, y, 11f * d, icon)
-            rect.set(left + 34f * d, y - 3f * d, left + (110 - (i % 3) * 14) * d, y + 3f * d)
-            canvas.drawRoundRect(rect, 3f * d, 3f * d, bar)
+    // a thumb coming in from below, its tip at (x, y)
+    private fun thumb(canvas: Canvas, x: Float, y: Float, angle: Float) {
+        canvas.save()
+        canvas.rotate(angle, X(x), Y(y))
+        val p = Path().apply {
+            moveTo(X(x - 9f), Y(y + 60f)); lineTo(X(x - 9f), Y(y + 6f))
+            cubicTo(X(x - 9f), Y(y - 6f), X(x + 9f), Y(y - 6f), X(x + 9f), Y(y + 6f)); lineTo(X(x + 9f), Y(y + 60f)); close()
         }
-        // the menu, beside the held app
-        rect.set(cx + 10f * d, cy - 40f * d, cx + 130f * d, cy + 56f * d)
-        canvas.drawRoundRect(rect, 12f * d, 12f * d, Paint(card).apply { color = Color.rgb(44, 44, 48) })
-        val item = Paint(label).apply { textAlign = Paint.Align.LEFT; textSize = 12.5f * d; color = ink }
-        canvas.drawText(context.getString(R.string.app_list_pin), cx + 24f * d, cy - 14f * d, item)
-        canvas.drawText(context.getString(R.string.app_list_hide), cx + 24f * d, cy + 12f * d, Paint(item).apply { color = Color.rgb(185, 185, 190) })
-        canvas.drawText(context.getString(R.string.app_list_info), cx + 24f * d, cy + 38f * d, Paint(item).apply { color = Color.rgb(185, 185, 190) })
+        fill.color = Color.rgb(217, 195, 173); canvas.drawPath(p, fill)
+        stroke.color = Color.rgb(168, 142, 118); stroke.strokeWidth = 1f * d; canvas.drawPath(p, stroke)
+        fill.color = Color.rgb(239, 224, 208); canvas.drawOval(X(x - 5f), Y(y - 3f), X(x + 5f), Y(y + 9f), fill)
+        canvas.restore()
     }
 
-    // the app list on the left, the widgets panel on the right, a + in its corner
-    private fun panels(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        val w = 104f * d
-        val h = 200f * d
-        rect.set(cx - w - 10 * d, cy - h / 2, cx - 10 * d, cy + h / 2)
-        canvas.drawRoundRect(rect, 14f * d, 14f * d, card)
-        rect.set(cx - w + 4 * d, cy - h / 2 + 16 * d, cx - 24 * d, cy - h / 2 + 28 * d)
-        canvas.drawRoundRect(rect, 6f * d, 6f * d, bar)
-        for (i in 0 until 6) {
-            rect.set(cx - w + 4 * d, cy - h / 2 + (44 + i * 24) * d, cx - w + (48 + (i % 3) * 12) * d, cy - h / 2 + (51 + i * 24) * d)
-            canvas.drawRoundRect(rect, 4f * d, 4f * d, bar)
+    private fun tag(canvas: Canvas, x: Float, y: Float, res: Int) {
+        val t = context.getString(res)
+        text.textSize = 8f * s; text.color = Color.WHITE
+        val w = text.measureText(t) + 12f * s
+        r.set(X(x) - w / 2f, Y(y - 9f), X(x) + w / 2f, Y(y + 6f))
+        fill.color = accent; canvas.drawRoundRect(r, 7.5f * s, 7.5f * s, fill)
+        canvas.drawText(t, X(x), Y(y + 2f), text)
+    }
+
+    private fun label(canvas: Canvas, x: Float, y: Float, res: Int, small: Boolean = false) {
+        text.textSize = (if (small) 7f else 8f) * s
+        text.color = if (small) mute else ink
+        canvas.drawText(context.getString(res), X(x), Y(y), text)
+    }
+
+    private fun arrow(canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float) {
+        stroke.color = accent; stroke.strokeWidth = 1.8f * d
+        canvas.drawLine(X(x1), Y(y1), X(x2), Y(y2), stroke)
+        val a = kotlin.math.atan2(y2 - y1, x2 - x1)
+        val h = 6f
+        canvas.drawLine(X(x2), Y(y2), X(x2 - h * kotlin.math.cos(a - 0.5f)), Y(y2 - h * kotlin.math.sin(a - 0.5f)), stroke)
+        canvas.drawLine(X(x2), Y(y2), X(x2 - h * kotlin.math.cos(a + 0.5f)), Y(y2 - h * kotlin.math.sin(a + 0.5f)), stroke)
+    }
+
+    private fun cross(canvas: Canvas, x: Float, y: Float) {
+        stroke.color = ink; stroke.strokeWidth = 1.4f * d
+        val l = 10f * s
+        val g = 4f * s
+        canvas.drawLine(x - l, y, x - g, y, stroke); canvas.drawLine(x + g, y, x + l, y, stroke)
+        canvas.drawLine(x, y - l, x, y - g, stroke); canvas.drawLine(x, y + g, x, y + l, stroke)
+    }
+
+    // the app list: a Pinned group on top and the menu you get by holding an app
+    private fun pinsPhone(canvas: Canvas) {
+        phone(canvas, 0)
+        text.textAlign = Paint.Align.LEFT
+        text.color = ink; text.textSize = 14f * s; canvas.drawText(context.getString(R.string.tab_apps), X(14f), Y(32f), text)
+        text.color = mute; text.textSize = 6.5f * s; canvas.drawText(context.getString(R.string.tour_art_pinned), X(14f), Y(50f), text)
+        for (i in 0 until 7) {
+            fill.color = appColors[i]; canvas.drawCircle(X(22f), Y(64f + i * 24f), 8f * s, fill)
+            fill.color = if (i < 2) ink else Color.rgb(87, 87, 92)
+            r.set(X(36f), Y(61f + i * 24f), X(36f + 46f + (i % 3) * 12f), Y(67f + i * 24f))
+            canvas.drawRoundRect(r, 3f * s, 3f * s, fill)
         }
-        rect.set(cx + 10 * d, cy - h / 2, cx + w + 10 * d, cy + h / 2)
-        canvas.drawRoundRect(rect, 14f * d, 14f * d, card)
-        val inner = Paint(card).apply { color = Color.rgb(42, 42, 46) }
-        rect.set(cx + 22 * d, cy - h / 2 + 30 * d, cx + w - 2 * d, cy - h / 2 + 92 * d)
-        canvas.drawRoundRect(rect, 10f * d, 10f * d, inner)
-        rect.set(cx + 22 * d, cy - h / 2 + 104 * d, cx + w - 2 * d, cy + h / 2 - 14 * d)
-        canvas.drawRoundRect(rect, 10f * d, 10f * d, inner)
-        val plus = Paint(label).apply { textSize = 20f * d; color = ink }
-        canvas.drawText("+", cx + w - 4 * d, cy - h / 2 + 22 * d, plus)
+        r.set(X(68f), Y(118f), X(144f), Y(188f))
+        fill.color = Color.rgb(44, 44, 48); canvas.drawRoundRect(r, 10f * s, 10f * s, fill)
+        text.textSize = 8.5f * s
+        text.color = ink; canvas.drawText(context.getString(R.string.app_list_pin), X(78f), Y(136f), text)
+        text.color = Color.rgb(185, 185, 190)
+        canvas.drawText(context.getString(R.string.app_list_hide), X(78f), Y(156f), text)
+        canvas.drawText(context.getString(R.string.app_list_info), X(78f), Y(176f), text)
+        text.textAlign = Paint.Align.CENTER
+        thumb(canvas, 50f, 138f, -10f)
     }
 
-    // the clock, the date line, and what tapping each part does
-    private fun homeArt(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        val clock = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ink; textSize = 72f * d; textAlign = Paint.Align.CENTER
-            typeface = android.graphics.Typeface.create("sans-serif-thin", android.graphics.Typeface.NORMAL)
+    // the widgets panel: Today with the week, the calendar, and the +
+    private fun widgetsPhone(canvas: Canvas) {
+        phone(canvas, 0)
+        text.textAlign = Paint.Align.LEFT
+        text.color = ink; text.textSize = 14f * s; canvas.drawText(context.getString(R.string.widgets_title), X(14f), Y(32f), text)
+        text.textSize = 16f * s; canvas.drawText("+", X(130f), Y(33f), text)
+        fill.color = Color.rgb(30, 30, 33)
+        r.set(X(10f), Y(42f), X(140f), Y(122f)); canvas.drawRoundRect(r, 11f * s, 11f * s, fill)
+        r.set(X(10f), Y(130f), X(140f), Y(248f)); canvas.drawRoundRect(r, 11f * s, 11f * s, fill)
+        text.color = mute; text.textSize = 6.5f * s
+        canvas.drawText(context.getString(R.string.today_label).uppercase(), X(20f), Y(58f), text)
+        canvas.drawText(context.getString(R.string.calendar_label).uppercase(), X(20f), Y(146f), text)
+        text.color = ink; text.textSize = 17f * s
+        text.typeface = android.graphics.Typeface.create("sans-serif-thin", android.graphics.Typeface.NORMAL)
+        canvas.drawText("2 h 14 m", X(20f), Y(78f), text)
+        text.typeface = android.graphics.Typeface.DEFAULT
+        text.textAlign = Paint.Align.CENTER
+        val bars = floatArrayOf(18f, 24f, 14f, 20f, 28f, 10f, 12f)
+        for (i in 0 until 7) {
+            fill.color = if (i == 6) accent else Color.rgb(58, 58, 62)
+            r.set(X(20f + i * 14f), Y(112f - bars[i]), X(29f + i * 14f), Y(112f))
+            canvas.drawRoundRect(r, 2f * s, 2f * s, fill)
         }
-        canvas.drawText(android.text.format.DateFormat.format(
-            if (android.text.format.DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", System.currentTimeMillis()).toString(),
-            cx, cy - 20 * d, clock)
-        canvas.drawText(android.text.format.DateFormat.format("EEEE, d MMMM", System.currentTimeMillis()).toString(),
-            cx, cy + 14 * d, label)
-        val hint = Paint(label).apply { color = accent; textSize = 12.5f * d }
-        canvas.drawText(context.getString(R.string.tour_art_home_1), cx, cy + 58 * d, hint)
-        canvas.drawText(context.getString(R.string.tour_art_home_2), cx, cy + 78 * d, hint)
-    }
-
-    // the settings header: search, then the three sections
-    private fun settingsArt(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        val w = 132f * d
-        rect.set(cx - w, cy - 60 * d, cx + w, cy - 16 * d)
-        canvas.drawRoundRect(rect, 14f * d, 14f * d, card)
-        val ring = Paint(line).apply { color = Color.rgb(142, 142, 147); strokeWidth = 1.8f * d }
-        canvas.drawCircle(cx - w + 24 * d, cy - 38 * d, 7f * d, ring)
-        val left = Paint(label).apply { textAlign = Paint.Align.LEFT; color = Color.rgb(142, 142, 147) }
-        canvas.drawText(context.getString(R.string.settings_search_hint), cx - w + 42 * d, cy - 33 * d, left)
-        rect.set(cx - w, cy - 2 * d, cx + w, cy + 42 * d)
-        canvas.drawRoundRect(rect, 14f * d, 14f * d, card)
-        rect.set(cx - w + 4 * d, cy + 2 * d, cx - w / 3 - 4 * d, cy + 38 * d)
-        canvas.drawRoundRect(rect, 11f * d, 11f * d, Paint(card).apply { color = Color.rgb(58, 58, 62) })
-        val tab = Paint(label).apply { textSize = 12.5f * d }
-        val third = 2 * w / 3
-        canvas.drawText(context.getString(R.string.tab_lens), cx - w + third / 2, cy + 25 * d, tab)
-        canvas.drawText(context.getString(R.string.tab_apps), cx, cy + 25 * d, tab)
-        canvas.drawText(context.getString(R.string.tab_settings), cx + w - third / 2, cy + 25 * d, tab)
-    }
-
-    // 7x7 grid of dots magnified around (fx, fy); alpha dims the far ones
-    private fun lensGrid(canvas: Canvas, fx: Float, fy: Float, alpha: Float) {
-        val step = minOf(width, height) / 8f
-        val ox = width / 2f - 3 * step
-        val oy = height / 2f - 3 * step
-        for (y in 0 until 7) for (x in 0 until 7) {
-            val px = ox + x * step
-            val py = oy + y * step
-            val dist = hypot(px - fx, py - fy)
-            val k = max(0.35f, 1.9f - dist / (step * 1.6f))
-            val r = max(2.5f * d, 4.5f * d * k)
-            val pull = 0.75f + 0.25f * minOf(1f, dist / (step * 3.5f))
-            val near = dist < step * 0.4f
-            dotPaint.color = if (near) accent else Color.rgb(87, 83, 79)
-            dotPaint.alpha = if (near) 255 else (255 * alpha).toInt()
-            canvas.drawCircle(fx + (px - fx) * pull, fy + (py - fy) * pull, r, dotPaint)
+        for (i in 0 until 28) {
+            val today = i == 11
+            fill.color = if (today) accent else Color.rgb(87, 87, 92)
+            canvas.drawCircle(X(24f + (i % 7) * 17f), Y(160f + (i / 7) * 20f), (if (today) 7f else 2.2f) * s, fill)
         }
-    }
-
-    private fun cross(canvas: Canvas, cx: Float, cy: Float) {
-        val l = 22f * d
-        val g = 7f * d
-        canvas.drawLine(cx - l, cy, cx - g, cy, line); canvas.drawLine(cx + g, cy, cx + l, cy, line)
-        canvas.drawLine(cx, cy - l, cx, cy - g, line); canvas.drawLine(cx, cy + g, cx, cy + l, line)
-        dotPaint.color = ink
-        canvas.drawCircle(cx, cy, 4.5f * d, dotPaint)
-    }
-
-    private fun arrowTo(canvas: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
-        canvas.drawLine(x0, y0, x1, y1, arrow)
-        val ux = (x1 - x0) / hypot(x1 - x0, y1 - y0)
-        val uy = (y1 - y0) / hypot(x1 - x0, y1 - y0)
-        val s = 5f * d
-        canvas.drawLine(x1, y1, x1 - ux * s - uy * s, y1 - uy * s + ux * s, arrow)
-        canvas.drawLine(x1, y1, x1 - ux * s + uy * s, y1 - uy * s - ux * s, arrow)
     }
 }

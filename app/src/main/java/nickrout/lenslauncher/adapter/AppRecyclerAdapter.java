@@ -7,7 +7,6 @@ import android.graphics.Rect;
 import android.net.Uri;
 import android.provider.Settings;
 import com.google.android.material.snackbar.Snackbar;
-import androidx.cardview.widget.CardView;
 import androidx.appcompat.widget.PopupMenu;
 import androidx.recyclerview.widget.RecyclerView;
 import android.view.LayoutInflater;
@@ -35,10 +34,12 @@ public class AppRecyclerAdapter extends RecyclerView.Adapter {
 
     private Context mContext;
     private final List<App> mApps;
+    private final Runnable mOnVisibilityChanged; // the Apps tab updates its All / Hidden counts
 
-    public AppRecyclerAdapter(Context mContext, List<App> mApps) {
+    public AppRecyclerAdapter(Context mContext, List<App> mApps, Runnable onVisibilityChanged) {
         this.mContext = mContext;
         this.mApps = mApps;
+        this.mOnVisibilityChanged = onVisibilityChanged;
     }
 
     public App getItemForPosition(int position) {
@@ -59,7 +60,7 @@ public class AppRecyclerAdapter extends RecyclerView.Adapter {
     public AppViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
         LayoutInflater inflater = LayoutInflater.from(parent.getContext());
         View view = inflater.inflate(R.layout.recycler_item_app, parent, false);
-        final AppViewHolder holder = new AppViewHolder(view, mContext);
+        final AppViewHolder holder = new AppViewHolder(view, mContext, mOnVisibilityChanged);
         holder.setOnClickListeners();
         return holder;
     }
@@ -77,7 +78,7 @@ public class AppRecyclerAdapter extends RecyclerView.Adapter {
     public static class AppViewHolder extends RecyclerView.ViewHolder implements PopupMenu.OnMenuItemClickListener {
 
         @BindView(R.id.element_app_container)
-        CardView mContainer;
+        View mContainer;
 
         @BindView(R.id.element_app_label)
         TextView mLabel;
@@ -88,16 +89,15 @@ public class AppRecyclerAdapter extends RecyclerView.Adapter {
         @BindView(R.id.element_app_hide)
         ImageView mToggleAppVisibility;
 
-        @BindView(R.id.element_app_menu)
-        ImageView mMenu;
-
         private App mApp;
         private Context mContext;
+        private Runnable mOnVisibilityChanged;
 
-        public AppViewHolder(View itemView, Context context) {
+        public AppViewHolder(View itemView, Context context, Runnable onVisibilityChanged) {
             super(itemView);
             ButterKnife.bind(this, itemView);
             this.mContext = context;
+            this.mOnVisibilityChanged = onVisibilityChanged;
         }
 
         public void setAppElement(App app) {
@@ -106,11 +106,7 @@ public class AppRecyclerAdapter extends RecyclerView.Adapter {
             mIcon.setImageBitmap(mApp.getIcon());
             boolean isAppVisible =
                     AppPersistent.getAppVisibility(mApp.getPackageName().toString(), mApp.getName().toString());
-            if (isAppVisible) {
-                mToggleAppVisibility.setImageResource(R.drawable.ic_visibility_grey_24dp);
-            } else {
-                mToggleAppVisibility.setImageResource(R.drawable.ic_visibility_off_grey_24dp);
-            }
+            showVisibility(isAppVisible);
             if (mApp.getPackageName().toString().equals(mContext.getPackageName())) {
                 mToggleAppVisibility.setVisibility(View.INVISIBLE);
             } else {
@@ -126,13 +122,20 @@ public class AppRecyclerAdapter extends RecyclerView.Adapter {
                     mApp.getPackageName().toString(),
                     mApp.getName().toString(),
                     !isAppVisible);
-            if (isAppVisible) {
-                Snackbar.make(mContainer, mApp.getLabel() + " is now hidden", Snackbar.LENGTH_LONG).show();
-                mToggleAppVisibility.setImageResource(R.drawable.ic_visibility_off_grey_24dp);
-            } else {
-                Snackbar.make(mContainer, mApp.getLabel() + " is now visible", Snackbar.LENGTH_LONG).show();
-                mToggleAppVisibility.setImageResource(R.drawable.ic_visibility_grey_24dp);
+            Snackbar.make(mContainer, mApp.getLabel() + (isAppVisible ? " is now hidden from home" : " is back on home"),
+                    Snackbar.LENGTH_SHORT).show();
+            showVisibility(!isAppVisible);
+            if (mOnVisibilityChanged != null) {
+                mOnVisibilityChanged.run();
             }
+        }
+
+        // a hidden app: crossed-out eye, and the row fades so the list reads at a glance
+        private void showVisibility(boolean visible) {
+            mToggleAppVisibility.setImageResource(visible ? R.drawable.ic_visibility_grey_24dp : R.drawable.ic_visibility_off_grey_24dp);
+            mIcon.setAlpha(visible ? 1f : 0.4f);
+            mLabel.setAlpha(visible ? 1f : 0.45f);
+            mToggleAppVisibility.setContentDescription(mContext.getString(visible ? R.string.apps_hide : R.string.apps_show));
         }
 
         private void sendChangeAppsVisibilityBroadcast() {
@@ -148,13 +151,15 @@ public class AppRecyclerAdapter extends RecyclerView.Adapter {
         }
 
         public void setOnClickListeners() {
+            // the row opens the app's options: open, app info, uninstall (the eye is the quick action)
             itemView.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View view) {
-                    AppUtil.launchComponent(
-                            mContext,
-                            mApp.getPackageName().toString(), mApp.getName().toString(),
-                            itemView, new Rect(0, 0, itemView.getMeasuredWidth(), itemView.getMeasuredHeight()));
+                    PopupMenu popupMenu = new PopupMenu(mContext, mLabel);
+                    popupMenu.setOnMenuItemClickListener(AppViewHolder.this);
+                    popupMenu.getMenu().add(0, R.id.menu_item_element_open, 0, R.string.apps_open);
+                    popupMenu.inflate(R.menu.menu_app);
+                    popupMenu.show();
                 }
             });
             mToggleAppVisibility.setOnClickListener(new View.OnClickListener() {
@@ -169,19 +174,15 @@ public class AppRecyclerAdapter extends RecyclerView.Adapter {
                 }
             });
 
-            mMenu.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View view) {
-                    PopupMenu popupMenu = new PopupMenu(mContext, view);
-                    popupMenu.setOnMenuItemClickListener(AppViewHolder.this);
-                    popupMenu.inflate(R.menu.menu_app);
-                    popupMenu.show();
-                }
-            });
         }
 
         @Override
         public boolean onMenuItemClick(MenuItem item) {
+            if (item.getItemId() == R.id.menu_item_element_open) {
+                AppUtil.launchComponent(mContext, mApp.getPackageName().toString(), mApp.getName().toString(),
+                        itemView, new Rect(0, 0, itemView.getMeasuredWidth(), itemView.getMeasuredHeight()));
+                return true;
+            }
             switch (item.getItemId()) {
                 case R.id.menu_item_element_app_info:
                     try {
