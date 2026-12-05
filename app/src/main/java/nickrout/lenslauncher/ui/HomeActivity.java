@@ -501,6 +501,7 @@ public class HomeActivity extends BaseActivity implements Observer {
                         return true;
                     }
                 });
+        mHandFlipZone.bringToFront(); // above the clock block, so the clock's wide rows never cover it
         mHandFlipZone.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, android.view.MotionEvent event) {
@@ -879,11 +880,18 @@ public class HomeActivity extends BaseActivity implements Observer {
     }
 
     private void updateGridTop() {
-        // the flip zone fills the empty space left of the clock, from the top of the screen to the clock's bottom
+        // the flip zone fills the empty space left of the time, from the top of the screen to the time's bottom. It is
+        // measured against the time itself, not the whole clock block: a long line under the date makes that block
+        // wide, and the zone used to end up underneath it, so a double tap opened alarms instead of flipping.
         android.view.ViewGroup.LayoutParams fz = mHandFlipZone.getLayoutParams();
-        int minW = (int) (64 * getResources().getDisplayMetrics().density);
-        int w = mClock.getVisibility() == View.VISIBLE ? Math.max(minW, mClock.getLeft()) : minW * 2;
-        int h = mClock.getVisibility() == View.VISIBLE ? Math.max(minW, mClock.getBottom()) : minW * 2;
+        float dp = getResources().getDisplayMetrics().density;
+        int minW = (int) (64 * dp);
+        int w = minW * 2;
+        int h = minW * 2;
+        if (mClock.getVisibility() == View.VISIBLE) {
+            w = Math.max((int) (40 * dp), mClock.getLeft() + mClockTime.getLeft());
+            h = Math.max(minW, mClock.getTop() + mClockTime.getBottom());
+        }
         if (fz.width != w || fz.height != h) {
             fz.width = w;
             fz.height = h;
