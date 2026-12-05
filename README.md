@@ -99,8 +99,7 @@ account. Each permission is optional and only asked for when you switch on the f
 ## Design
 
 Designed by [yaqzans](https://github.com/yaqzans): the one-thumb layout, the joystick and its crosshair, the split bottom bar, the four home styles, the quiet colours, the
-tour, and the icon, a cat at a rainy window, chosen after five rounds of mockups. The sketches and the rounds that
-were thrown away are in [docs/mockups](docs/mockups), for anyone curious how it got here.
+tour, and the icon, a cat at a rainy window.
 
 ## Build it yourself
 

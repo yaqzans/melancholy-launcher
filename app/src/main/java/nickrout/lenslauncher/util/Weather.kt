@@ -11,7 +11,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Weather on home (docs/mockups/weather.png): now, today's high and low, and the next likely rain today, from
+ * Weather on home: now, today's high and low, and the next likely rain today, from
  * Open-Meteo (free, no account). Only a rough location leaves the phone, rounded to about 1 km. Refreshed at most every
  * 30 minutes; the last answer is kept so home never waits on the network. Call [refresh] off the main thread.
  */

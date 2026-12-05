@@ -87,7 +87,7 @@ public class LensView extends View implements GridAccessibility.Host {
         }
     }
 
-    // ---- Adjust on home (docs/mockups/controls-flow.png): tune the magnifier on the real grid. Pinch with two fingers
+    // ---- Adjust on home: tune the magnifier on the real grid. Pinch with two fingers
     // for icon size; a ring around the magnifier shows its strength, drag the ring's dot outward or inward to change it;
     // one finger anywhere else moves the magnifier to look at other apps. Values are saved as they change.
 

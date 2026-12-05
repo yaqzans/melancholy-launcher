@@ -20,8 +20,8 @@ import nickrout.lenslauncher.util.SystemUsage
 import java.util.concurrent.Executors
 
 /**
- * The "Today" card at the top of the widgets panel: today's screen time and the three apps that used most of it
- * (docs/mockups/today-card.png). Read in the background; the card appears only when there is something to show.
+ * The "Today" card at the top of the widgets panel: today's screen time and the three apps that used most of it.
+ * Read in the background; the card appears only when there is something to show.
  */
 object TodayCard {
 

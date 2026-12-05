@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Melancholy Launcher icon: a cat at the window, waiting while it rains (docs/mockups/icons-16.png, option 6) -->
+<!-- Melancholy Launcher icon: a cat at the window, waiting while it rains -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <path android:fillColor="#FF3D4756" android:pathData="M37.44,29.52 L70.56,29.52 Q72.72,29.52 72.72,31.68 L72.72,69.12 Q72.72,71.28 70.56,71.28 L37.44,71.28 Q35.28,71.28 35.28,69.12 L35.28,31.68 Q35.28,29.52 37.44,29.52 Z"/>

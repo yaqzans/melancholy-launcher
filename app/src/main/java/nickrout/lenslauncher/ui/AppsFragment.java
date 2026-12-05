@@ -34,7 +34,7 @@ import nickrout.lenslauncher.util.AppSorter;
 import nickrout.lenslauncher.util.Settings;
 
 /**
- * Settings > Apps (docs/mockups/settings-tabs.png, A3): find an app, show All or only Hidden, change the order, and
+ * Settings > Apps: find an app, show All or only Hidden, change the order, and
  * hide or show each app on home with its eye. Tapping a row opens its options.
  */
 public class AppsFragment extends Fragment implements SettingsActivity.AppsInterface {

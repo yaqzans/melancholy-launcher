@@ -18,7 +18,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 
 /**
- * First-run walkthrough (docs/mockups/tour-v3.png): eight short pages - magnifier, usage rings, joystick, gesture
+ * First-run walkthrough: eight short pages - magnifier, usage rings, joystick, gesture
  * line, pins, widgets, home, set it up. Each picture is a small phone showing the thumb, the move and the result. A small
  * info mark by the title shows where to change it (and what it needs) only when tapped; the last page lists every
  * permission with a tap-to-allow row and says once that everything can be changed in Settings. Skippable. Shown once when the launcher first opens as home;
@@ -236,7 +236,7 @@ class WalkthroughActivity : AppCompatActivity() {
 }
 
 /**
- * The picture for each tour page (docs/mockups/tour-v3.png): a small phone showing your thumb, what you do and what
+ * The picture for each tour page: a small phone showing your thumb, what you do and what
  * happens. Drawn, not screenshots, so it never shows anyone's own apps.
  */
 class WalkthroughArtView @JvmOverloads constructor(

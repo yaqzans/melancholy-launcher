@@ -23,7 +23,7 @@ import java.util.TimeZone
 import java.util.concurrent.Executors
 
 /**
- * The calendar card in the widgets panel (docs/mockups/calendar-card.png): a month in Pollex colours with a dot under
+ * The calendar card in the widgets panel: a month in Pollex colours with a dot under
  * days that have events, and the chosen day's events below. Reads the phone's calendars (Google Calendar syncs into
  * them), so it needs calendar access; without it the card offers to ask.
  */

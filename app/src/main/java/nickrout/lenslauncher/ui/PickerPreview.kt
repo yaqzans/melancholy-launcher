@@ -19,7 +19,7 @@ import androidx.core.content.ContextCompat
 import nickrout.lenslauncher.R
 
 /**
- * Settings pickers with a small picture of every choice (docs/mockups/picker-previews.png), so a look can be judged
+ * Settings pickers with a small picture of every choice, so a look can be judged
  * before going home. Each row: the picture (when the picker has one), a bold name and a quieter explanation, a radio.
  * Item texts are "Name: explanation"; the part before the first colon becomes the bold name.
  */

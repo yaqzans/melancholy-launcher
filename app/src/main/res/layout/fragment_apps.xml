@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings > Apps (docs/mockups/settings-tabs.png, A3): find an app, All / Hidden, the order, then one quiet list -->
+<!-- Settings > Apps: find an app, All / Hidden, the order, then one quiet list -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
