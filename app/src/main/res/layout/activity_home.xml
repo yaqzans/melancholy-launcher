@@ -145,6 +145,18 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- While the magnifier is open (apps sorted by name), the clock gives way to the letter you are on.
+         Styled and placed in code to match the clock's time exactly. -->
+    <TextView
+        android:id="@+id/clock_letter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:alpha="0"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:includeFontPadding="false"/>
+
     <!-- editorial style: a hairline under the header -->
     <View
         android:id="@+id/clock_divider"

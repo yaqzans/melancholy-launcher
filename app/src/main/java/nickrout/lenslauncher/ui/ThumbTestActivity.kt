@@ -36,6 +36,8 @@ import kotlin.math.sqrt
  * numbers, and the results screen shows the numbers and the map so they can be checked.
  */
 class ThumbTestActivity : AppCompatActivity() {
+    private companion object { const val TARGETS = 24 }
+
 
     private lateinit var root: FrameLayout
     private lateinit var settings: Settings
@@ -104,7 +106,7 @@ class ThumbTestActivity : AppCompatActivity() {
         finish()
     }
 
-    // ---- the test: the real grid, the real magnifier, a real joystick, 30 targets
+    // ---- the test: the real grid, the real magnifier, a real joystick, 24 targets
 
     private lateinit var lens: LensView
     private lateinit var progress: TextView
@@ -112,10 +114,20 @@ class ThumbTestActivity : AppCompatActivity() {
     private val targets = ArrayList<Int>()
     private var shownAt = 0L
 
+    // the apps home shows (hidden ones left out), so the test grid is the same as the real one
+    private var testApps: List<nickrout.lenslauncher.model.App> = emptyList()
+
     private fun startTest() {
-        val apps = AppsSingleton.getInstance().apps
-        val icons = AppsSingleton.getInstance().appIcons
-        if (apps == null || icons == null || apps.size < 9) {
+        val all = AppsSingleton.getInstance().apps
+        val allIcons = AppsSingleton.getInstance().appIcons
+        val keep = if (all == null || allIcons == null) emptyList() else all.indices.filter {
+            it < allIcons.size && nickrout.lenslauncher.model.AppPersistent.getAppVisibility(
+                all[it].packageName.toString(), all[it].name.toString())
+        }
+        val apps = ArrayList(keep.map { all!![it] })
+        val icons = ArrayList(keep.map { allIcons!![it] })
+        testApps = apps
+        if (apps.size < 9) {
             android.widget.Toast.makeText(this, R.string.thumb_no_apps, android.widget.Toast.LENGTH_LONG).show()
             return
         }
@@ -159,9 +171,11 @@ class ThumbTestActivity : AppCompatActivity() {
         })
     }
 
-    // three or four apps in each part of a 3 x 3 map of the grid, the far corners included, in a mixed order
+    // a 3 x 3 map of the grid: three apps in each part of the top and middle rows (far from the thumb, where misses
+    // and slow reaches happen) and two in the bottom row, in a mixed order. 24 targets: the spread estimate is about
+    // as good as with 30 (+-15% instead of +-13%), and it takes about 30 to 40 seconds, so people finish it
     private fun pickTargets() {
-        val apps = AppsSingleton.getInstance().apps
+        val apps = testApps
         val area = lens.getGridArea()
         val byRegion = Array(9) { ArrayList<Int>() }
         val r = RectF()
@@ -174,13 +188,13 @@ class ThumbTestActivity : AppCompatActivity() {
         for (reg in 0 until 9) {
             val list = byRegion[reg]
             list.shuffle(rnd)
-            picked.addAll(list.take(if (reg == 0 || reg == 2) 4 else 3)) // far top corners count a little more
+            picked.addAll(list.take(if (reg < 6) 3 else 2)) // the bottom row, next to the thumb, needs fewer
         }
-        // a region with few apps leaves gaps: fill up to 30 from the rest of the grid
+        // a region with few apps leaves gaps: fill up to TARGETS from the rest of the grid
         val rest = apps.indices.filter { it !in picked }.shuffled(rnd)
-        picked.addAll(rest.take(max(0, 30 - picked.size)))
+        picked.addAll(rest.take(max(0, TARGETS - picked.size)))
         picked.shuffle(rnd)
-        targets.addAll(picked.take(30))
+        targets.addAll(picked.take(TARGETS))
     }
 
     private fun region(area: RectF, x: Float, y: Float): Int {
@@ -242,7 +256,7 @@ class ThumbTestActivity : AppCompatActivity() {
         val maxStrength = Settings.MIN_DISTORTION_FACTOR + Settings.MAX_DISTORTION_FACTOR / 2f
         val newStrength = when {
             hitRate < 0.85f -> strength + 1f
-            hitRate < 0.95f -> strength + 0.5f
+            hitRate < 0.94f -> strength + 0.5f
             hitRate >= 1f && spread < 3f -> strength - 0.5f
             else -> strength
         }.coerceIn(1.5f, maxStrength)
@@ -257,7 +271,7 @@ class ThumbTestActivity : AppCompatActivity() {
         why.add(getString(R.string.thumb_why_hits, hits, n, (hitRate * 100).roundToInt()))
         why.add(getString(R.string.thumb_why_spread, String.format(java.util.Locale.US, "%.1f", effectiveMm)))
         when {
-            hitRate < 0.95f -> why.add(getString(R.string.thumb_why_more))
+            hitRate < 0.94f -> why.add(getString(R.string.thumb_why_more))
             newStrength < strength -> why.add(getString(R.string.thumb_why_less))
             else -> why.add(getString(R.string.thumb_why_fine))
         }

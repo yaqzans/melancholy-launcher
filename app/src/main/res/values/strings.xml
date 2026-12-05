@@ -140,6 +140,15 @@
     </string-array>
     <string name="setting_bottom_layout">Layout</string>
     <string name="setting_magnet">Magnetic cursor\nWhen you move the joystick slowly, the cursor is pulled gently onto the nearest app</string>
+    <string name="setting_tray_letters">Letters in the tray\nA small letter on the first app of each letter, and the clock shows your letter while you magnify. Only when apps are sorted by name</string>
+    <string name="setting_letter_size">Letter size</string>
+    <string name="setting_letter_place">Where the letter sits</string>
+    <string-array name="letter_places">
+        <item>Top corner: up and left of the first app</item>
+        <item>Underneath: below the first app, where names go</item>
+    </string-array>
+    <string name="setting_letter_size_value">%1$d of 10</string>
+    <string name="setting_letter_size_default">Default</string>
     <string name="setting_magnet_strength">Magnet strength</string>
     <string name="setting_magnet_strength_value">%1$d of 10</string>
     <string name="setting_split_line">Middle line\nThe thin line between the pad and the joystick</string>
@@ -229,12 +238,12 @@
     </string-array>
     <string name="weather_needs_location">Weather needs your rough location</string>
     <string name="setting_adjust_home">Adjust on your home screen\nPinch for icon size and drag the ring for strength, on your real apps</string>
-    <string name="setting_thumb_test">Tune it to my thumb\nA 20-second test that suggests the size and strength that fit your thumb</string>
+    <string name="setting_thumb_test">Tune it to my thumb\nA half-minute test that suggests the size and strength that fit your thumb</string>
     <string name="setting_fine_tune">Fine-tune\nExact icon size, magnify strength, extra size and open time</string>
     <string name="setting_fine_tune_value">Size %1$s · strength %2$s</string>
     <string name="adjust_title">Adjusting the magnifier</string>
     <string name="thumb_title">Tune it to your thumb</string>
-    <string name="thumb_intro">Open each ringed app the way you always do: slide to it with your thumb, or use the joystick. Nothing actually opens. Thirty apps, about a minute.</string>
+    <string name="thumb_intro">Open each ringed app the way you always do: slide to it with your thumb, or use the joystick. Nothing actually opens. 24 apps, about half a minute.</string>
     <string name="thumb_start">Start</string>
     <string name="thumb_how">How it measures: for each app it notes where your finger was when you let go, how far that is from the app\'s centre, whether you got the right app, and how long each part of the screen took. Your spread of landing points is the standard measure of touch accuracy; the slow parts show where your thumb struggles to reach.</string>
     <string name="thumb_default">Back to default</string>

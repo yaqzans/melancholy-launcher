@@ -226,6 +226,20 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
     View mFocusRowSizeRow;
     @BindView(R.id.text_view_focus_row_size)
     TextView mFocusRowSizeValue;
+    @BindView(R.id.switch_tray_letters)
+    SwitchCompat mTrayLetters;
+    @BindView(R.id.group_tray_letters)
+    View mGroupTrayLetters;
+    @BindView(R.id.layout_letter_place)
+    View mLetterPlaceRow;
+    @BindView(R.id.text_view_letter_place)
+    TextView mLetterPlaceValue;
+    @BindView(R.id.text_view_letter_size)
+    TextView mLetterSizeValue;
+    @BindView(R.id.text_view_letter_size_default)
+    TextView mLetterSizeDefault;
+    @BindView(R.id.seek_bar_letter_size)
+    android.widget.SeekBar mLetterSize;
     @BindView(R.id.group_magnet)
     View mGroupMagnet;
     @BindView(R.id.text_view_magnet_strength)
@@ -654,6 +668,8 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                 Settings.KEY_WEATHER, Settings.DEFAULT_WEATHER);
         bindPicker(mFocusRowSizeRow, mFocusRowSizeValue, R.string.setting_focus_row_size, R.array.focus_row_sizes,
                 Settings.KEY_FOCUS_ROW_SIZE, Settings.DEFAULT_FOCUS_ROW_SIZE);
+        bindPicker(mLetterPlaceRow, mLetterPlaceValue, R.string.setting_letter_place, R.array.letter_places,
+                Settings.KEY_LETTER_PLACE, Settings.DEFAULT_LETTER_PLACE);
         bindPicker(mLastRowRow, mLastRowValue, R.string.setting_last_row, R.array.last_rows,
                 Settings.KEY_LAST_ROW, Settings.DEFAULT_LAST_ROW);
         bindPicker(mCrosshairRow, mCrosshairValue, R.string.setting_crosshair, R.array.crosshair_styles,
@@ -669,6 +685,37 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 mSettings.save(Settings.KEY_JOYSTICK, isChecked);
                 updateBottomBar();
+            }
+        });
+        mTrayLetters.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_TRAY_LETTERS, isChecked);
+                mGroupTrayLetters.setVisibility(isChecked ? View.VISIBLE : View.GONE);
+            }
+        });
+        mLetterSize.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    mSettings.save(Settings.KEY_LETTER_SIZE, progress + 1);
+                }
+                showLetterSize(progress + 1);
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar seekBar) {
+            }
+        });
+        mLetterSizeDefault.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                mSettings.save(Settings.KEY_LETTER_SIZE, Settings.DEFAULT_LETTER_SIZE);
+                mLetterSize.setProgress(Settings.DEFAULT_LETTER_SIZE - 1);
             }
         });
         mAppNames.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -865,6 +912,7 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         showPickerValue(mPadStyleValue, R.array.pad_styles, Settings.KEY_PAD_STYLE, Settings.DEFAULT_PAD_STYLE);
         showPickerValue(mWeatherValue, R.array.weather_modes, Settings.KEY_WEATHER, Settings.DEFAULT_WEATHER);
         showPickerValue(mFocusRowSizeValue, R.array.focus_row_sizes, Settings.KEY_FOCUS_ROW_SIZE, Settings.DEFAULT_FOCUS_ROW_SIZE);
+        showPickerValue(mLetterPlaceValue, R.array.letter_places, Settings.KEY_LETTER_PLACE, Settings.DEFAULT_LETTER_PLACE);
         showPickerValue(mLastRowValue, R.array.last_rows, Settings.KEY_LAST_ROW, Settings.DEFAULT_LAST_ROW);
         showPickerValue(mCrosshairValue, R.array.crosshair_styles, Settings.KEY_CROSSHAIR, Settings.DEFAULT_CROSSHAIR);
         mLeftHanded.setChecked(mSettings.getBoolean(Settings.KEY_LEFT_HANDED));
@@ -872,6 +920,12 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         mPadHaptics.setChecked(mSettings.getBoolean(Settings.KEY_PAD_HAPTICS));
         mSplitLine.setChecked(mSettings.getBoolean(Settings.KEY_SPLIT_LINE));
         mMagnet.setChecked(mSettings.getBoolean(Settings.KEY_MAGNET));
+        boolean letters = mSettings.getBoolean(Settings.KEY_TRAY_LETTERS);
+        mTrayLetters.setChecked(letters);
+        mGroupTrayLetters.setVisibility(letters ? View.VISIBLE : View.GONE);
+        int letterSize = mSettings.getInt(Settings.KEY_LETTER_SIZE, Settings.DEFAULT_LETTER_SIZE);
+        mLetterSize.setProgress(letterSize - 1);
+        showLetterSize(letterSize);
         int strength = mSettings.getInt(Settings.KEY_MAGNET_STRENGTH, Settings.DEFAULT_MAGNET_STRENGTH);
         mMagnetStrength.setProgress(strength - 1);
         mMagnetStrengthValue.setText(getString(R.string.setting_magnet_strength_value, strength));
@@ -1058,7 +1112,16 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         assignValues();
     }
 
+    // "5 of 10", and the Default button only when it would change something
+    private void showLetterSize(int size) {
+        mLetterSizeValue.setText(getString(R.string.setting_letter_size_value, size));
+        mLetterSizeDefault.setVisibility(size == Settings.DEFAULT_LETTER_SIZE ? View.INVISIBLE : View.VISIBLE);
+    }
+
     private void resetToDefault() {
+        mSettings.save(Settings.KEY_TRAY_LETTERS, Settings.DEFAULT_TRAY_LETTERS);
+        mSettings.save(Settings.KEY_LETTER_PLACE, Settings.DEFAULT_LETTER_PLACE);
+        mSettings.save(Settings.KEY_LETTER_SIZE, Settings.DEFAULT_LETTER_SIZE);
         mSettings.save(Settings.KEY_VIBRATE_APP_HOVER, Settings.DEFAULT_VIBRATE_APP_HOVER);
         mSettings.save(Settings.KEY_VIBRATE_APP_LAUNCH, Settings.DEFAULT_VIBRATE_APP_LAUNCH);
         mSettings.save(Settings.KEY_SHOW_NAME_APP_HOVER, Settings.DEFAULT_SHOW_NAME_APP_HOVER);
@@ -1187,7 +1250,7 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
     private static final java.util.Map<Integer, String[]> SECTION_KEYS = new java.util.HashMap<>();
     static {
         SECTION_KEYS.put(R.string.settings_group_home, new String[]{Settings.KEY_HOME_STYLE, Settings.KEY_SHOW_CLOCK, Settings.KEY_CLOCK_SUBTITLE,
-                Settings.KEY_SECOND_ZONE, Settings.KEY_APP_NAMES, Settings.KEY_ICON_STYLE, Settings.KEY_USAGE_RINGS,
+                Settings.KEY_SECOND_ZONE, Settings.KEY_APP_NAMES, Settings.KEY_TRAY_LETTERS, Settings.KEY_LETTER_SIZE, Settings.KEY_LETTER_PLACE, Settings.KEY_ICON_STYLE, Settings.KEY_USAGE_RINGS,
                 Settings.KEY_HALO_SOURCE, Settings.KEY_HALO_STYLE, Settings.KEY_SHOW_NEW_APP_TAG, Settings.KEY_NOTIFICATION_DOTS,
                 Settings.KEY_LAST_ROW, Settings.KEY_WEATHER, Settings.KEY_FOCUS_ROW_SIZE});
         SECTION_KEYS.put(R.string.settings_group_lens, new String[]{Settings.KEY_SHOW_NAME_APP_HOVER,

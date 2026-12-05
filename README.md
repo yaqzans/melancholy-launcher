@@ -26,9 +26,11 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - The finger only magnifies inside the tray. Outside it, the joystick takes over, so reaching for it never sets
   the magnifier off by accident.
 - Hold an empty spot to adjust it right on the home screen: pinch for icon size, drag the ring for strength.
-- A thumb test: 30 targets on your real grid, then your hit rate, a map of where you are slow, and suggested
-  settings. You can keep them, ignore them or go back to the defaults.
+- A thumb test: 24 targets on your real grid in about half a minute, then your hit rate, a map of where you are
+  slow, and suggested settings. You can keep them, ignore them or go back to the defaults.
 - The last row can sit left, centred or right.
+- Letters, if you want them (off by default, Settings › Home): a small letter beside the first app of each letter,
+  in the corner or underneath, and the clock shows your letter while you magnify. The size goes from small to big.
 
 **One-thumb controls**
 - Joystick in the corner, with pointer acceleration (slow is precise, fast travels far) and a crosshair that shows

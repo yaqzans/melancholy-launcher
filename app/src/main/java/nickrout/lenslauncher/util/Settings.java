@@ -27,6 +27,12 @@ public class Settings {
     public static final boolean DEFAULT_PAD_HAPTICS = true;
     public static final boolean DEFAULT_LEFT_HANDED = false;
     public static final boolean DEFAULT_APP_NAMES = false;
+    public static final String KEY_TRAY_LETTERS = "tray_letters"; // a small letter on the first app of each letter
+    public static final boolean DEFAULT_TRAY_LETTERS = false; // off: there for those who want it (Settings › Home)
+    public static final String KEY_LETTER_SIZE = "tray_letter_size"; // 1 (small) .. 10 (big)
+    public static final int DEFAULT_LETTER_SIZE = 5;
+    public static final String KEY_LETTER_PLACE = "tray_letter_place"; // 0 top corner, 1 under the app
+    public static final int DEFAULT_LETTER_PLACE = 0;
     public static final int DEFAULT_JOYSTICK_STYLE = 0; // JoystickView.Style.HAIRLINE
     public static final int DEFAULT_PAD_STYLE = 0;      // GesturePadView.Style.HAIRLINE
     public static final int DEFAULT_JOYSTICK_SPEED = 1; // 0 slow (2x), 1 normal (3x), 2 fast (4x)
@@ -268,6 +274,8 @@ public class Settings {
             return sharedPreferences().getBoolean(name, DEFAULT_LEFT_HANDED);
         } else if (name.equals(KEY_APP_NAMES)) {
             return sharedPreferences().getBoolean(name, DEFAULT_APP_NAMES);
+        } else if (name.equals(KEY_TRAY_LETTERS)) {
+            return sharedPreferences().getBoolean(name, DEFAULT_TRAY_LETTERS);
         } else if (name.equals(KEY_MAGNIFIER_DOT)) {
             return sharedPreferences().getBoolean(name, DEFAULT_MAGNIFIER_DOT);
         } else if (name.equals(KEY_ZONE_DOT)) {

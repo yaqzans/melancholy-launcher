@@ -447,6 +447,9 @@ public class LensView extends View implements GridAccessibility.Host {
     // Told how open the lens is (0 = closed, 1 = fully open), so the home screen can fade its clock.
     public interface LensListener {
         void onLensProgress(float progress);
+
+        // the letter of the app under the magnifier (apps sorted by name), or null when there is none
+        void onLensLetter(String letter);
     }
 
     private LensListener mLensListener;
@@ -459,6 +462,20 @@ public class LensView extends View implements GridAccessibility.Host {
     private float mGridBottomReserve = 0f;
     // Grid area of the last frame, so the joystick can keep the lens inside it.
     private final RectF mGridArea = new RectF();
+    // reused every frame by drawGrid, so drawing ~100 icons makes no garbage
+    private final RectF mScratchRect = new RectF();
+    private final RectF mNearestRect = new RectF();
+    // Color.parseColor only when the setting's text changes, not every frame
+    private final String[] mColorText = new String[2];
+    private final int[] mColorValue = new int[2];
+
+    private int parsedColor(String text, int slot) {
+        if (text != null && !text.equals(mColorText[slot])) {
+            mColorText[slot] = text;
+            mColorValue[slot] = Color.parseColor(text);
+        }
+        return mColorValue[slot];
+    }
 
     public void setGridBottomReserve(float reserve) {
         if (reserve != mGridBottomReserve) {
@@ -642,6 +659,9 @@ public class LensView extends View implements GridAccessibility.Host {
     }
 
     private void notifyLensProgress(float progress) {
+        if (progress <= 0f) {
+            mShownLetter = null; // home cleared its letter: report it again next time
+        }
         if (mLensListener != null) {
             mLensListener.onLensProgress(progress);
         }
@@ -688,6 +708,7 @@ public class LensView extends View implements GridAccessibility.Host {
             mIdentifiers[i] = AppPersistent.generateIdentifier(
                     apps.get(i).getPackageName().toString(), apps.get(i).getName().toString());
         }
+        buildLetters();
         invalidate();
     }
 
@@ -805,6 +826,8 @@ public class LensView extends View implements GridAccessibility.Host {
 
         mPaintGridName = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         mPaintGridName.setTextAlign(Paint.Align.CENTER);
+        mPaintLetter.setTextAlign(Paint.Align.CENTER);
+        mPaintLetter.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         mPaintGridName.setTextSize(LensCalculator.convertDpToPixel(9f, getContext()));
         mPaintGridName.setColor(Color.argb(210, 245, 245, 247));
         mPaintGridName.setShadowLayer(LensCalculator.convertDpToPixel(2f, getContext()), 0, 0, Color.argb(160, 0, 0, 0));
@@ -845,17 +868,21 @@ public class LensView extends View implements GridAccessibility.Host {
                 mHaloStyle = 1; // glow costs battery: keep the gap, drop the glow
             }
             mHaloFromSystem = mSettings.getInt(Settings.KEY_HALO_SOURCE, Settings.DEFAULT_HALO_SOURCE) == 1
-                    && nickrout.lenslauncher.util.SystemUsage.hasAccess(getContext());
+                    && nickrout.lenslauncher.util.SystemUsage.hasAccessCached(getContext());
             mAppNamesEnabled = mSettings.getBoolean(Settings.KEY_APP_NAMES);
+            mLettersEnabled = mSettings.getBoolean(Settings.KEY_TRAY_LETTERS);
+            int letterSize = Math.max(1, Math.min(10, mSettings.getInt(Settings.KEY_LETTER_SIZE, Settings.DEFAULT_LETTER_SIZE)));
+            mLetterScale = 0.5f + 0.1f * letterSize; // 5 = 1.0, 1 = 0.6, 10 = 1.5
+            mLetterPlace = mSettings.getInt(Settings.KEY_LETTER_PLACE, Settings.DEFAULT_LETTER_PLACE);
             mFocusFaded = nickrout.lenslauncher.util.FocusHours.fadedNow(mSettings);
             scheduleFocusRedraw();
             if (mSettings.getString(Settings.KEY_BACKGROUND).equals("Color")) {
-                canvas.drawColor(Color.parseColor(mSettings.getString(Settings.KEY_BACKGROUND_COLOR)));
+                canvas.drawColor(parsedColor(mSettings.getString(Settings.KEY_BACKGROUND_COLOR), 0));
             }
             if (mPageColor != 0) {
                 canvas.drawColor(mPageColor);
             }
-            mPaintNewAppTag.setColor(Color.parseColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR)));
+            mPaintNewAppTag.setColor(parsedColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR), 1));
             drawWorkspaceBackground(canvas);
             updateGridArea(); // the tray is drawn before the grid: give it this frame's area, not the last one's
             drawTray(canvas);
@@ -867,6 +894,7 @@ public class LensView extends View implements GridAccessibility.Host {
                     canvas.clipPath(mTrayClip);
                 }
                 drawGrid(canvas, mApps.size());
+                reportLetter();
                 if (clip) {
                     canvas.restore();
                 }
@@ -1003,6 +1031,69 @@ public class LensView extends View implements GridAccessibility.Host {
 
     // Thumb reach: slot -> app index (null = normal order)
     private int[] mSlotToApp = null;
+
+    // Letters: when apps are sorted by name, the first app of each letter gets a faint letter at its top-left corner
+    private boolean mLettersOn = false; // sorted by name, more than one letter
+    private boolean mLettersEnabled = false; // Settings > Home > Letters in the tray
+    private float mLetterScale = 1f;
+    private int mLetterPlace = 0; // 0 top corner, 1 under the app (corner when app names are on, they share that spot)
+    private char[] mAppLetter = new char[0];
+    private boolean[] mLetterStart = new boolean[0];
+    private String mShownLetter = null;
+    private final Paint mPaintLetter = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private void buildLetters() {
+        int n = mApps == null ? 0 : mApps.size();
+        mAppLetter = new char[n];
+        mLetterStart = new boolean[n];
+        int groups = 0;
+        for (int i = 0; i < n; i++) {
+            CharSequence label = mApps.get(i).getLabel();
+            char c = label == null || label.length() == 0 ? '#' : Character.toUpperCase(label.charAt(0));
+            mAppLetter[i] = Character.isLetter(c) ? c : '#';
+            mLetterStart[i] = i == 0 || mAppLetter[i] != mAppLetter[i - 1];
+            if (mLetterStart[i]) groups++;
+        }
+        nickrout.lenslauncher.util.AppSorter.SortType sort = mSettings.getSortType();
+        mLettersOn = groups > 1 && (sort == nickrout.lenslauncher.util.AppSorter.SortType.LABEL_ASCENDING
+                || sort == nickrout.lenslauncher.util.AppSorter.SortType.LABEL_DESCENDING);
+    }
+
+    // small and faint, tucked into the empty corner of the icon's square, so it is there when you look for it
+    // and easy to ignore when you don't. Scales with the icon, so it grows under the magnifier too.
+    private void drawCornerLetter(Canvas canvas, RectF rect, int index) {
+        if (!mLettersOn || !mLettersEnabled || index < 0 || index >= mLetterStart.length || !mLetterStart[index]) {
+            return;
+        }
+        int ink = mPaintGridName.getColor();
+        mPaintLetter.setColor((ink & 0x00FFFFFF) | (mLightInk ? 0xCC000000 : 0xBF000000));
+        float w = rect.width();
+        mPaintLetter.setTextSize(w * 0.46f * mLetterScale);
+        // Every letter keeps the same distance, as if every app had a usage ring, so they all line up the same way
+        // and none touches its icon or ring. Scales with the icon, so the gap holds under the magnifier too.
+        float reach = w * 0.68f + w * 0.07f;
+        float half = mPaintLetter.getTextSize() * 0.36f; // about half a capital letter
+        float centre = -(mPaintLetter.descent() + mPaintLetter.ascent()) / 2f;
+        String letter = String.valueOf(mAppLetter[index]);
+        if (mLetterPlace == 1 && !mAppNamesEnabled) {
+            canvas.drawText(letter, rect.centerX(), rect.centerY() + reach + half + centre, mPaintLetter);
+        } else {
+            float along = (reach + half) * 0.7071f; // up and left, on the diagonal
+            canvas.drawText(letter, rect.centerX() - along, rect.centerY() - along + centre, mPaintLetter);
+        }
+    }
+
+    // tell home which letter the magnifier is on, only when it changes
+    private void reportLetter() {
+        String letter = mLettersOn && mLettersEnabled && mMoving && mSelectIndex >= 0 && mSelectIndex < mAppLetter.length
+                ? String.valueOf(mAppLetter[mSelectIndex]) : null;
+        if (!android.text.TextUtils.equals(letter, mShownLetter)) {
+            mShownLetter = letter;
+            if (mLensListener != null) {
+                mLensListener.onLensLetter(letter);
+            }
+        }
+    }
 
     private String[] mPackages = new String[0];
     private int mAppsVersion = 0;
@@ -1227,7 +1318,7 @@ public class LensView extends View implements GridAccessibility.Host {
                 int currentIndex = appAtSlot(currentItem - 1); // thumb reach rearranges which app sits where
 
                 if (currentItem <= grid.getItemCount() || mDrawType == DrawType.CIRCLES) {
-                    RectF rect = new RectF();
+                    RectF rect = mScratchRect;
                     rect.left = mInsets.left + tx + (x + 1.0f) * grid.getSpacingHorizontal() + x * grid.getItemSize()
                             + (yi == lastRow && mDrawType == DrawType.APPS ? lastRowShift : 0f);
                     rect.top = gridTop + ty + (y + 1.0f) * grid.getSpacingVertical() + y * grid.getItemSize();
@@ -1249,30 +1340,32 @@ public class LensView extends View implements GridAccessibility.Host {
                         float newSize = LensCalculator.calculateSquareScaledSize(scaledCenterX, shiftedCenterX, scaledCenterY, shiftedCenterY);
 
                         if (distortion > 0.0f && scale > 0.0f) {
-                            rect = LensCalculator.calculateRect(shiftedCenterX, shiftedCenterY, newSize);
+                            LensCalculator.calculateRect(rect, shiftedCenterX, shiftedCenterY, newSize);
                         } else if (distortion > 0.0f && scale == 0.0f) {
-                            rect = LensCalculator.calculateRect(shiftedCenterX, shiftedCenterY, rect.width());
+                            LensCalculator.calculateRect(rect, shiftedCenterX, shiftedCenterY, rect.width());
                         }
 
                         if (currentIndex == mSelectIndex) {
-                            previousRect = rect;
+                            previousRect = new RectF(rect); // kept past this icon: copy (once a frame)
                         }
                         if (LensCalculator.isInsideRect(mTouchX, mTouchY, rect)) {
                             mInsideRect = true;
                             selectIndex = currentIndex;
-                            mRectToSelect = rect;
+                            mRectToSelect = new RectF(rect);
                         } else if (mJoystickDriving && currentItem <= grid.getItemCount()) {
                             float distance = (float) LensCalculator.calculateDistance(mTouchX, rect.centerX(), mTouchY, rect.centerY());
                             if (distance < nearestDistance) {
                                 nearestDistance = distance;
                                 nearestIndex = currentIndex;
-                                nearestRect = rect;
+                                nearestRect = mNearestRect;
+                                nearestRect.set(rect);
                             }
                         }
                     }
 
                     if (mDrawType == DrawType.APPS) {
                         drawAppIcon(canvas, rect, currentIndex);
+                        drawCornerLetter(canvas, rect, currentIndex);
                     } else if (mDrawType == DrawType.CIRCLES) {
                         drawCircle(canvas, rect);
                     }
@@ -1311,7 +1404,7 @@ public class LensView extends View implements GridAccessibility.Host {
         if (selectIndex < 0 && nearestIndex >= 0) {
             mInsideRect = true;
             selectIndex = nearestIndex;
-            mRectToSelect = nearestRect;
+            mRectToSelect = new RectF(nearestRect);
         }
 
         if (selectIndex >= 0) {

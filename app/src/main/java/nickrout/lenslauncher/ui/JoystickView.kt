@@ -98,7 +98,9 @@ class JoystickView @JvmOverloads constructor(
     private var lastT = 0L
 
     init {
-        setLayerType(LAYER_TYPE_SOFTWARE, null) // knob shadow layer
+        // the knob's shadow needs software drawing only before Android 9; after that the GPU draws it, so every
+        // joystick move is not redrawn on the CPU
+        if (android.os.Build.VERSION.SDK_INT < 28) setLayerType(LAYER_TYPE_SOFTWARE, null)
         contentDescription = "Joystick. Drag to move the magnifier, let go to open the app."
     }
 

@@ -84,6 +84,9 @@ public class HomeActivity extends BaseActivity implements Observer {
     @BindView(R.id.scrim_bottom)
     View mScrimBottom;
 
+    @BindView(R.id.clock_letter)
+    TextView mClockLetter;
+
     @BindView(R.id.clock_home_time)
     TextView mClockTime;
 
@@ -231,11 +234,28 @@ public class HomeActivity extends BaseActivity implements Observer {
             @Override
             public void onLensProgress(float progress) {
                 mClock.setAlpha(1f - progress);
+                mLensProgress = progress;
+                if (progress <= 0f) {
+                    mClockLetter.setText(""); // lens closed: next time starts clean
+                }
+                mClockLetter.setAlpha(mClockLetter.length() > 0 ? progress : 0f);
                 // the joystick stays visible while the thumb is on it; it fades for finger zooming
                 mJoystick.setAlpha(mJoystick.isActive() ? 1f : 1f - progress);
                 mPad.setAlpha(1f - progress);
                 mClockDivider.setAlpha(1f - progress); // home styles: editorial line and focus row fade too
                 mFocusRow.setAlpha(1f - progress);
+            }
+
+            @Override
+            public void onLensLetter(String letter) {
+                if (letter == null) {
+                    return; // keep the last letter while it fades out with the lens
+                }
+                if (mClockLetter.length() == 0) {
+                    matchClockLetterToClock();
+                }
+                mClockLetter.setText(letter);
+                mClockLetter.setAlpha(mLensProgress); // the lens may already be fully open when the first letter arrives
             }
         });
         mJoystick.setLensView(mLensView);
@@ -248,6 +268,25 @@ public class HomeActivity extends BaseActivity implements Observer {
             }
         });
         applyClockSetting();
+    }
+
+    private float mLensProgress = 0f;
+
+    // the letter takes the clock's place: same font, size, ink and shadow, centred on the time
+    private void matchClockLetterToClock() {
+        mClockLetter.setTypeface(mClockTime.getTypeface());
+        mClockLetter.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, mClockTime.getTextSize());
+        mClockLetter.setTextColor(mClockTime.getCurrentTextColor());
+        mClockLetter.setShadowLayer(mClockTime.getShadowRadius(), mClockTime.getShadowDx(), mClockTime.getShadowDy(),
+                mClockTime.getShadowColor());
+        android.view.ViewGroup.LayoutParams lp = mClockLetter.getLayoutParams();
+        if (lp.width != mClockTime.getWidth() || lp.height != mClockTime.getHeight()) {
+            lp.width = mClockTime.getWidth();
+            lp.height = mClockTime.getHeight();
+            mClockLetter.setLayoutParams(lp);
+        }
+        mClockLetter.setX(mClock.getX() + mClockTime.getX());
+        mClockLetter.setY(mClock.getY() + mClockTime.getY());
     }
 
     private void updateGridBottom() {
@@ -564,6 +603,8 @@ public class HomeActivity extends BaseActivity implements Observer {
 
     // Legible on any wallpaper: graphite ink on light wallpapers, off-white on dark ones, soft scrims top and bottom.
     private Boolean mLightWallpaper = null;
+    // the wallpaper's lightness, asked from the system once and again only when its colours change (not every resume)
+    private Boolean mWallpaperIsLight = null;
     private boolean mLightPageApplied = false; // part of the cache key: the scrims depend on the page too
     private Object mWallpaperListener; // WallpaperManager.OnColorsChangedListener on Android 8.1+
 
@@ -574,7 +615,10 @@ public class HomeActivity extends BaseActivity implements Observer {
         mLensView.setPageColor(page);
         // the whole window, not just the grid view, so no wallpaper shows at the top and bottom edges
         getWindow().getDecorView().setBackgroundColor(page);
-        boolean light = lightPage || nickrout.lenslauncher.util.Ink.isLightWallpaper(this);
+        if (mWallpaperIsLight == null && !lightPage) {
+            mWallpaperIsLight = nickrout.lenslauncher.util.Ink.isLightWallpaper(this);
+        }
+        boolean light = lightPage || Boolean.TRUE.equals(mWallpaperIsLight);
         if (mLightWallpaper != null && mLightWallpaper == light && mLightPageApplied == lightPage) {
             return;
         }
@@ -609,6 +653,7 @@ public class HomeActivity extends BaseActivity implements Observer {
                 @Override
                 public void onColorsChanged(android.app.WallpaperColors colors, int which) {
                     mLightWallpaper = null;
+                    mWallpaperIsLight = null;
                     applyInk();
                 }
             };
@@ -1090,8 +1135,9 @@ public class HomeActivity extends BaseActivity implements Observer {
                     .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
         }
         mLensView.setVisibility(View.VISIBLE);
-        mApps = apps;
-        mAppIcons = appIcons;
+        // copies: hiding apps from home must not delete them from the shared list the app list and Settings read
+        mApps = new ArrayList<>(apps);
+        mAppIcons = new ArrayList<>(appIcons);
         removeHiddenApps();
         mLensView.setApps(mApps, mAppIcons);
         if (mHomeStyle == 3) {

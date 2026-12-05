@@ -145,6 +145,12 @@ public class LensCalculator {
         return newRect;
     }
 
+    // The same, written into an existing rect (no new object per icon per frame)
+    public static void calculateRect(RectF out, float newCenterX, float newCenterY, float newSize) {
+        out.set(newCenterX - newSize / 2.0f, newCenterY - newSize / 2.0f,
+                newCenterX + newSize / 2.0f, newCenterY + newSize / 2.0f);
+    }
+
     // Algorithm for determining if touch point is within rect
     public static boolean isInsideRect(float x, float y, RectF rect) {
         if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
