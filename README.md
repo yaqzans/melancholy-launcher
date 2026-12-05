@@ -8,6 +8,8 @@ Every app on one screen, a magnifier to pick them, and nothing you did not ask f
 <p align="center"><a href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk"><b>Download the app (APK, 5.4 MB)</b></a><br>
 Android 5 or newer. The download starts straight away.</p>
 
+<p align="center"><img src="screenshots/demo.webp" width="300" alt="Demo: the magnifier, opening an app, the joystick, cancelling, and flipping the bar to the other hand"></p>
+
 <p align="center">
 <img src="screenshots/magnifier.png" width="240" alt="The magnifier">
 <img src="screenshots/bottom-bar-settings.png" width="240" alt="Bottom bar settings">
