@@ -17,8 +17,8 @@ android {
         applicationId "com.yaqzans.melancholy"
         minSdkVersion 21
         targetSdkVersion 36
-        versionCode 48
-        versionName "3.0.3"
+        versionCode 49
+        versionName "3.0.4"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
