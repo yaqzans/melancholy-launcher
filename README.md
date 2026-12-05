@@ -8,12 +8,13 @@ Every app on one screen, a magnifier to pick them, and nothing you did not ask f
 <p align="center"><a href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk"><b>Download the app (APK, 5.4 MB)</b></a><br>
 Android 5 or newer. The download starts straight away.</p>
 
-<p align="center"><img src="screenshots/demo.webp" width="300" alt="Demo: the magnifier, opening an app, the joystick, cancelling, and flipping the bar to the other hand"></p>
+<p align="center"><img src="screenshots/demo.webp" width="360" alt="Demo: every app on one screen, usage rings and notification dots, the magnifier, the joystick, the gesture line, switching hands and letters"></p>
 
 <p align="center">
-<img src="screenshots/magnifier.png" width="240" alt="The magnifier">
-<img src="screenshots/bottom-bar-settings.png" width="240" alt="Bottom bar settings">
-<img src="screenshots/picker-home-style.png" width="240" alt="Home style picker with a picture of each style">
+<img src="screenshots/home.png" width="200" alt="One screen: every app, one move away">
+<img src="screenshots/magnifier.png" width="200" alt="Slide to magnify, lift to open">
+<img src="screenshots/joystick-use.png" width="200" alt="Or use the joystick: reach every app from the corner">
+<img src="screenshots/app-list.png" width="200" alt="All apps, A to Z: swipe the line left">
 </p>
 
 ## Install
@@ -78,9 +79,10 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Back up and restore. A short first-run tour, which you can see again from Settings.
 
 <p align="center">
-<img src="screenshots/settings-search.png" width="240" alt="Settings search">
-<img src="screenshots/picker-joystick.png" width="240" alt="Joystick look picker">
-<img src="screenshots/picker-crosshair.png" width="240" alt="Crosshair picker">
+<img src="screenshots/widgets.png" width="200" alt="Widgets and calendar: swipe the line right">
+<img src="screenshots/home-style.png" width="200" alt="Four home styles, each shown before you pick">
+<img src="screenshots/joystick.png" width="200" alt="Joystick looks">
+<img src="screenshots/controls.png" width="200" alt="Turn any part off: settings in three tabs">
 </p>
 
 ## Privacy and permissions
