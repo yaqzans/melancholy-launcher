@@ -1,6 +1,15 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 
+// Release signing: local.properties may name a keys file (release.keys=...) kept outside the repo.
+// Without one, release builds come out unsigned, so anyone can still build the project.
+def releaseKeys = new Properties()
+def localProps = new Properties()
+def localFile = rootProject.file('local.properties')
+if (localFile.exists()) localFile.withInputStream { localProps.load(it) }
+def keysPath = localProps.getProperty('release.keys')
+if (keysPath != null && file(keysPath).exists()) file(keysPath).withInputStream { releaseKeys.load(it) }
+
 android {
     namespace "nickrout.lenslauncher"
     compileSdk 36
@@ -18,8 +27,19 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
+    signingConfigs {
+        release {
+            if (releaseKeys.getProperty('storeFile') != null) {
+                storeFile file(releaseKeys.getProperty('storeFile'))
+                storePassword releaseKeys.getProperty('storePassword')
+                keyAlias releaseKeys.getProperty('keyAlias')
+                keyPassword releaseKeys.getProperty('keyPassword')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseKeys.getProperty('storeFile') != null) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

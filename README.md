@@ -5,11 +5,22 @@
 <p align="center">A quiet Android home screen made for one thumb.<br>
 Every app on one screen, a magnifier to pick them, and nothing you did not ask for.</p>
 
+<p align="center"><a href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk"><b>Download the app (APK, 5.4 MB)</b></a><br>
+Android 5 or newer. The download starts straight away.</p>
+
 <p align="center">
 <img src="screenshots/magnifier.png" width="240" alt="The magnifier">
 <img src="screenshots/bottom-bar-settings.png" width="240" alt="Bottom bar settings">
 <img src="screenshots/picker-home-style.png" width="240" alt="Home style picker with a picture of each style">
 </p>
+
+## Install
+
+1. Tap [Download the app](https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk) on your phone.
+2. Open the downloaded file. If Android asks, allow your browser to install apps (it only asks once).
+3. Press your home button and pick Melancholy, or set it in Settings › Apps › Default apps › Home app.
+
+Updates come the same way: download the new one and open it. Your settings stay.
 
 ## What it is
 
