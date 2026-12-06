@@ -117,14 +117,28 @@ public class HomeActivity extends BaseActivity implements Observer {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (mLensView.closeFolder()) {
+                    return; // Back closes an open box
+                }
                 if (mLensView.isAdjusting()) {
                     exitAdjust(false); // Back while adjusting = Done
                 }
             }
         });
+        mLensView.setOnArrange(new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new Intent(HomeActivity.this, ArrangeActivity.class)); // the Edit button in an open box
+            }
+        });
         mLensView.setAdjustListener(new LensView.AdjustListener() {
             @Override
             public void onHoldEmpty() {
+                if (mLensView.isFreeMode()) {
+                    // free mode: holding an empty spot opens arranging, which is what you want to change there
+                    startActivity(new Intent(HomeActivity.this, ArrangeActivity.class));
+                    return;
+                }
                 enterAdjust();
             }
 
@@ -254,6 +268,10 @@ public class HomeActivity extends BaseActivity implements Observer {
                 if (mClockLetter.length() == 0) {
                     matchClockLetterToClock();
                 }
+                // a group name (free mode) is longer than a letter: shrink it so it fits where the time was
+                float full = mClockTime.getTextSize();
+                mClockLetter.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                        letter.length() <= 2 ? full : full * Math.max(0.35f, 2.6f / letter.length()));
                 mClockLetter.setText(letter);
                 mClockLetter.setAlpha(mLensProgress); // the lens may already be fully open when the first letter arrives
             }
@@ -799,6 +817,17 @@ public class HomeActivity extends BaseActivity implements Observer {
         mp.setMarginStart(editorial ? (int) (18 * getResources().getDisplayMetrics().density) : 0);
         mClockMeta.setLayoutParams(mp);
         mClockDivider.setVisibility(editorial && mClock.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
+        // editorial puts the details beside a big time, so there is less room: a short date ("Sun 6 Dec"), every line on
+        // one line, and long lines (an event name) end in "..." instead of wrapping under the weather
+        String dateFormat = editorial ? "EEE d MMM" : "EEEE, d MMMM";
+        ((android.widget.TextClock) mClockDate).setFormat12Hour(dateFormat);
+        ((android.widget.TextClock) mClockDate).setFormat24Hour(dateFormat);
+        int room = editorial ? (int) (getResources().getDisplayMetrics().widthPixels * 0.52f) : Integer.MAX_VALUE;
+        for (android.widget.TextView line : new android.widget.TextView[]{mClockDate, mClockWeather, mClockExtra, mClockWeatherLine}) {
+            line.setSingleLine(true);
+            line.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            line.setMaxWidth(room);
+        }
         mFocusRow.setVisibility(style == 3 ? View.VISIBLE : View.GONE);
         if (style == 3) {
             // sits just above the bottom controls (set here so it is right even before the apps have loaded)
@@ -814,7 +843,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         }
     }
 
-    // four favourites: pinned apps first, then the most recent ones
+    // the focus row: favourites first, then the most recent apps, up to the count chosen in Settings (3 to 6)
     private void fillFocusRow() {
         mFocusRow.removeAllViews();
         if (mApps == null || mAppIcons == null) {
@@ -825,13 +854,21 @@ public class HomeActivity extends BaseActivity implements Observer {
         float d = getResources().getDisplayMetrics().density;
         int[] sizes = {36, 44, 52, 60}; // Settings > Home > Focus row icon size
         int size = sizes[Math.max(0, Math.min(3, mSettings.getInt(Settings.KEY_FOCUS_ROW_SIZE, Settings.DEFAULT_FOCUS_ROW_SIZE)))];
-        int gap = size >= 60 ? 10 : 14; // four extra large icons still fit a narrow phone
+        int count = 3 + Math.max(0, Math.min(3, mSettings.getInt(Settings.KEY_FOCUS_ROW_COUNT, Settings.DEFAULT_FOCUS_ROW_COUNT)));
+        // fit the row to the screen: shrink the gap first, then the icons, so six large icons still fit a narrow phone
+        float avail = getResources().getDisplayMetrics().widthPixels / d - 32;
+        float gapF = Math.min(14f, (avail - count * size) / (count * 2f));
+        if (gapF < 4f) {
+            gapF = 4f;
+            size = (int) Math.min(size, avail / count - 2 * gapF);
+        }
+        int gap = (int) gapF;
         android.view.ViewGroup.LayoutParams rowLp = mFocusRow.getLayoutParams();
         rowLp.height = (int) ((size + 12) * d);
         mFocusRow.setLayoutParams(rowLp);
         int added = 0;
         for (String id : wanted) {
-            if (added == 4 || id.startsWith(getPackageName() + "-")) {
+            if (added == count || id.startsWith(getPackageName() + "-")) {
                 continue;
             }
             for (int i = 0; i < mApps.size() && i < mAppIcons.size(); i++) {
@@ -871,6 +908,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         boolean show = mSettings.getBoolean(Settings.KEY_SHOW_CLOCK);
         mClock.setVisibility(show ? View.VISIBLE : View.GONE); // before applyHomeStyle: the divider follows it
         applyHomeStyle();
+        mLensView.setFreeMode(mSettings.getBoolean(Settings.KEY_FREE_MODE));
         applyClockSubtitle();
         applyWeather();
         mJoystick.setVisibility(mSettings.getBoolean(Settings.KEY_JOYSTICK) ? View.VISIBLE : View.GONE);
@@ -928,6 +966,22 @@ public class HomeActivity extends BaseActivity implements Observer {
     };
 
     // ---- Adjust on home: a pill at the top (what is changing, Reset, Done); the bottom controls step aside
+
+    // an open box (free mode) takes every touch, so a tap outside it only closes it and never reaches the clock or the bar
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (mLensView != null && mLensView.isFolderOpen()) {
+            android.view.MotionEvent copy = android.view.MotionEvent.obtain(ev);
+            int[] at = new int[2];
+            mLensView.getLocationOnScreen(at);
+            copy.offsetLocation(-at[0], -at[1]);
+            copy.setLocation(ev.getRawX() - at[0], ev.getRawY() - at[1]);
+            mLensView.onTouchEvent(copy);
+            copy.recycle();
+            return true;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
 
     public static final String EXTRA_ADJUST = "adjust_magnifier";
     private android.widget.LinearLayout mAdjustPill;
@@ -1080,6 +1134,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         setupTransparentSystemBarsForLollipop();
         applyInk();
         mLensView.setReducedMotion(nickrout.lenslauncher.util.Motion.reduced(this));
+        mLensView.refreshFavourites(); // added or removed in the app list
         if (mSettings.getInt(KEY_PAD_USES, 0) < 3 && mPad.getVisibility() == View.VISIBLE
                 && !nickrout.lenslauncher.util.Motion.reduced(this)) {
             mPad.playHint(); // first-use hint: a soft light runs along the pad line

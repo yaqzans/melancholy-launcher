@@ -20,9 +20,9 @@
     <string name="setting_left_handed">Left-handed\nPut the joystick on the left and the gesture pad on the right. Quick switch: double tap the empty space left of the clock</string>
     <string name="app_list_title">Apps</string>
     <string name="app_list_search_hint">Search %1$d apps</string>
-    <string name="app_list_pinned">Pinned</string>
-    <string name="app_list_pin">Pin to top</string>
-    <string name="app_list_unpin">Unpin</string>
+    <string name="app_list_pinned">Favourites</string>
+    <string name="app_list_pin">Add to favourites</string>
+    <string name="app_list_unpin">Remove from favourites</string>
     <string name="app_list_info">App info</string>
     <string name="app_list_uninstall">Uninstall</string>
     <string name="setting_app_names">App names on grid\nA small name under every icon, for apps that are hard to tell apart</string>
@@ -107,15 +107,15 @@
     <string name="tour_title_rings">Rings show what you use</string>
     <string name="tour_body_rings">The brighter the ring around an app, the more you use it. It counts the last 14 days.</string>
     <string name="tour_change_rings">Change it: Settings › Home (usage rings, what they count, ring style)</string>
-    <string name="tour_title_pins">Pin what matters</string>
-    <string name="tour_body_pins">In the app list, hold an app: pin it to the top, hide it, or open one of its shortcuts.</string>
+    <string name="tour_title_pins">Keep favourites close</string>
+    <string name="tour_body_pins">In the app list, hold an app: add it to favourites, hide it, or open one of its shortcuts.</string>
     <string name="tour_change_pins">Change it: hold any app in the app list</string>
-    <string name="tour_art_pinned">PINNED</string>
+    <string name="tour_art_pinned">FAVOURITES</string>
     <string name="tour_title_panels">Widgets, your way</string>
     <string name="tour_body_panels">Swipe right on the line: today\'s screen time, your calendar, and any app\'s widget. Hold one to move or remove it; the + adds one.</string>
     <string name="tour_change_panels">Change it: Settings › Home › Widgets panel</string>
     <string name="tour_title_home">Your home</string>
-    <string name="tour_body_home">Tap the time for alarms, the date for your calendar. Hold the clock for settings. Hold an empty spot to adjust the magnifier.</string>
+    <string name="tour_body_home">Tap the time for alarms, the date for your calendar. Hold the clock for settings. Hold an empty spot to adjust the magnifier. Rather place apps yourself? Settings › Home › Free mode.</string>
     <string name="tour_change_home">Change it: Settings › Home and Settings › Focus hours</string>
     <string name="tour_title_yours">Make it yours</string>
     <string name="tour_art_home_1">tap the time: alarms  ·  tap the date: calendar</string>
@@ -138,7 +138,7 @@
         <item>Glow: white ring with a soft glow</item>
         <item>Plain: thin white ring close to the icon</item>
     </string-array>
-    <string name="setting_bottom_layout">Layout</string>
+    <string name="setting_bottom_layout">Bottom bar layout</string>
     <string name="setting_magnet">Magnetic cursor\nWhen you move the joystick slowly, the cursor is pulled gently onto the nearest app</string>
     <string name="setting_tray_letters">Letters in the tray\nA small letter on the first app of each letter, and the clock shows your letter while you magnify. Only when apps are sorted by name</string>
     <string name="setting_letter_size">Letter size</string>
@@ -158,8 +158,8 @@
         <item>Magnifier dot: a dot shows where the magnifier is while you drag</item>
     </string-array>
     <string-array name="bottom_layouts">
-        <item>Separate: a round joystick beside the pad</item>
-        <item>Split: one bar, pad on two thirds, joystick on one third</item>
+        <item>Separate: the gesture line and a round joystick, side by side</item>
+        <item>Split: one bar, the gesture line on two thirds and the joystick on one third</item>
     </string-array>
     <string name="setting_halo_source">Usage ring counts</string>
     <string-array name="halo_sources">
@@ -206,6 +206,44 @@
     <string name="setting_focus_apps">Apps that fade</string>
     <string name="setting_focus_apps_none">None yet: tap to choose</string>
     <string name="setting_focus_row_size">Focus row icon size</string>
+    <string name="setting_focus_row_count">Apps in the focus row</string>
+    <string name="setting_fav_mark">Favourite mark</string>
+    <string name="setting_free_mode">Free mode\nArrange the apps yourself and make coloured groups. Letters are off in free mode</string>
+    <string name="setting_free_arrange">Arrange apps\nA screen with big icons to move apps and make groups</string>
+    <string name="free_done">Done</string>
+    <string name="free_group_default">Group %1$d</string>
+    <string name="free_new_group">New group</string>
+    <string name="free_save">Save</string>
+    <string name="free_rename_colour">Name and colour</string>
+    <string name="free_ungroup">Delete group</string>
+    <string name="free_edit_group">Edit group</string>
+    <string name="free_colour_label">COLOUR</string>
+    <string name="free_shape_label">SHAPE ON HOME</string>
+    <string-array name="free_shapes">
+        <item>Auto</item>
+        <item>One row</item>
+        <item>2 wide</item>
+        <item>3 wide</item>
+        <item>4 wide</item>
+    </string-array>
+    <string name="free_shape_hint">Auto picks the shape that fits without adding a row.</string>
+    <string name="free_edit">Edit</string>
+    <string name="arrange_title">Arrange apps</string>
+    <string name="arrange_hint">This is your home, made big: slide around to see all of it. Hold and drag to move anything, drop an app on another to make a group, drag a group by its name.</string>
+    <string name="app_list_add_to_group">Add to group</string>
+    <string-array name="fav_marks">
+        <item>Gold ring: a fine circle around each favourite</item>
+        <item>Gold arc: a short curve over the top</item>
+        <item>Gold dashes: a dashed circle around it</item>
+        <item>Off: favourites look like any other app</item>
+    </string-array>
+    <string-array name="focus_row_counts">
+        <item>3 apps</item>
+        <item>4 apps</item>
+        <item>5 apps</item>
+        <item>6 apps</item>
+    </string-array>
+    <string name="setting_focus_row_how">Your favourites go first, then recent apps fill the rest. To add or remove one, hold it in the app list and choose Add to favourites or Remove from favourites.</string>
     <string-array name="focus_row_sizes">
         <item>Small</item>
         <item>Medium</item>
@@ -342,7 +380,7 @@
         <item>#FF8A9BB0</item>
         <item>#FFF5F5F7</item>
     </string-array>
-    <string name="setting_backup">Back up settings\nSave settings, pinned and hidden apps and usage history to a file you choose</string>
+    <string name="setting_backup">Back up settings\nSave settings, favourite and hidden apps and usage history to a file you choose</string>
     <string name="setting_restore">Restore settings\nLoad a Melancholy Launcher backup file. Widgets have to be added again</string>
     <string name="backup_done">Backup saved</string>
     <string name="backup_failed">Could not save the backup</string>
@@ -355,12 +393,12 @@
     <string name="app_list_hide">Hide from home</string>
     <string name="app_list_hidden">%1$s hidden</string>
     <string name="app_list_undo">Undo</string>
-    <string name="setting_home_style">Home style</string>
+    <string name="setting_home_style">Home layout</string>
     <string-array name="home_styles">
-        <item>Classic: centred clock, open grid</item>
-        <item>Tray: the grid sits on a soft graphite tray</item>
-        <item>Editorial: big clock on the left, details beside it</item>
-        <item>Focus row: four favourites above the line</item>
+        <item>Classic: clock centred on top, apps on an open grid</item>
+        <item>Tray: clock on top, apps on a soft graphite tray</item>
+        <item>Editorial: big clock on the left, date and events beside it</item>
+        <item>Focus row: your favourite apps in a row above the line</item>
     </string-array>
     <string name="home_clock_description">Clock. Tap the time for alarms, the date for your calendar. Long-press for Melancholy Launcher settings.</string>
     <string name="setting_show_clock">Clock\nTime and date at the top of the home screen. Tap it to open alarms</string>

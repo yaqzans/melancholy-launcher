@@ -283,6 +283,7 @@ class AppListActivity : AppCompatActivity() {
         val shortcuts = AppShortcuts.forPackage(this, pkg)
         shortcuts.forEachIndexed { i, s -> menu.menu.add(1, 100 + i, i, s.shortLabel ?: s.id) }
         menu.menu.add(2, 1, 10, if (pinned) R.string.app_list_unpin else R.string.app_list_pin)
+        if (settings.getBoolean(Settings.KEY_FREE_MODE)) menu.menu.add(2, 5, 10, R.string.app_list_add_to_group)
         menu.menu.add(2, 4, 11, R.string.app_list_hide)
         menu.menu.add(2, 2, 12, R.string.app_list_info)
         menu.menu.add(2, 3, 13, R.string.app_list_uninstall)
@@ -292,6 +293,7 @@ class AppListActivity : AppCompatActivity() {
                 2 -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
                 3 -> startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))) // Android asks to confirm
                 4 -> hideWithUndo(item)
+                5 -> addToGroup(item.key)
                 else -> shortcuts.getOrNull(it.itemId - 100)?.let { s ->
                     if (AppShortcuts.start(this, s)) { hideKeyboard(); super.finish(); overridePendingTransition(0, 0) }
                 }
@@ -299,6 +301,27 @@ class AppListActivity : AppCompatActivity() {
             true
         }
         menu.show()
+    }
+
+    // free mode: put the app in one of the groups, or in a new one
+    private fun addToGroup(key: String) {
+        val s = nickrout.lenslauncher.util.FreeLayout.load(this)
+        val names = s.groups.map { it.name } + getString(R.string.free_new_group)
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.app_list_add_to_group)
+            .setItems(names.toTypedArray()) { _, which ->
+                if (which < s.groups.size) {
+                    nickrout.lenslauncher.util.FreeLayout.addTo(s, s.groups[which].id, key)
+                    nickrout.lenslauncher.util.FreeLayout.save(this, s)
+                } else {
+                    FreeUi.askNameColour(this, getString(R.string.free_new_group),
+                        getString(R.string.free_group_default, s.groups.size + 1),
+                        nickrout.lenslauncher.util.FreeLayout.nextColour(s)) { n, c ->
+                        nickrout.lenslauncher.util.FreeLayout.newGroup(s, n, c, listOf(key))
+                        nickrout.lenslauncher.util.FreeLayout.save(this, s)
+                    }
+                }
+            }.show()
     }
 
     // hiding is easy to do by accident: do it at once, offer Undo for a few seconds

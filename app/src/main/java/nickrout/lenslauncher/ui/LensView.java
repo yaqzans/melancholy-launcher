@@ -382,7 +382,7 @@ public class LensView extends View implements GridAccessibility.Host {
 
     // the rectangle around the actual icons, grown by pad on every side (the tray is this with pad = TRAY_PAD)
     private void iconArea(float pad, RectF out) {
-        Grid g = gridFor(mGridArea.top, getHeight() - mGridArea.bottom, mApps.size());
+        Grid g = gridFor(mGridArea.top, getHeight() - mGridArea.bottom, gridCount());
         int cols = Math.max(1, g.getItemCountHorizontal());
         int rows = Math.max(1, g.getItemCountVertical());
         float iconLeft = mInsets.left + trayX() + g.getSpacingHorizontal();
@@ -580,6 +580,17 @@ public class LensView extends View implements GridAccessibility.Host {
     private float mGridTopUsed = 0f;
 
     public void joystickMove(float dx, float dy, float speed) {
+        if (mOpenGroup != null && mFolderByJoystick) {
+            mFolderCX = Math.max(mFolderPanel.left, Math.min(mFolderPanel.right, mFolderCX + dx));
+            mFolderCY = Math.max(mFolderPanel.top, Math.min(mFolderPanel.bottom, mFolderCY + dy));
+            int hot = folderAppNear(mFolderCX, mFolderCY, true);
+            if (hot != mFolderHot) {
+                mFolderHot = hot;
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                invalidate();
+            }
+            return;
+        }
         if (!mMoving || !mJoystickDriving) {
             return;
         }
@@ -639,11 +650,36 @@ public class LensView extends View implements GridAccessibility.Host {
                 xi = last - yi * cols;
             }
         }
+        if (mSlotToApp != null) {
+            // free mode: an empty cell inside a box pulls to the nearest app instead
+            int slot = yi * cols + xi;
+            if (slot < mSlotToApp.length && mSlotToApp[slot] < 0) {
+                int best = -1;
+                float bestD = Float.MAX_VALUE;
+                for (int k = 0; k < mSlotToApp.length; k++) {
+                    if (mSlotToApp[k] < 0) continue;
+                    float dx = k % cols - xi, dy = k / cols - yi;
+                    if (dx * dx + dy * dy < bestD) {
+                        bestD = dx * dx + dy * dy;
+                        best = k;
+                    }
+                }
+                if (best >= 0) {
+                    xi = best % cols;
+                    yi = best / cols;
+                }
+            }
+        }
         float shift = yi == rows - 1 ? lastRowShift(g) : 0f;
         return new float[]{x0 + xi * stepX + shift, y0 + yi * stepY};
     }
 
     public void joystickEnd() {
+        if (mOpenGroup != null && mFolderByJoystick) {
+            mJoystickDriving = false;
+            launchFromFolder(mFolderHot); // let go on an app in the box: open it
+            return;
+        }
         if (!mMoving || !mJoystickDriving) {
             return;
         }
@@ -659,6 +695,9 @@ public class LensView extends View implements GridAccessibility.Host {
     }
 
     private void notifyLensProgress(float progress) {
+        if (mOpenGroup != null) {
+            progress = 1f; // an open box keeps the clock and bar stepped back while the magnifier closes
+        }
         if (progress <= 0f) {
             mShownLetter = null; // home cleared its letter: report it again next time
         }
@@ -709,6 +748,8 @@ public class LensView extends View implements GridAccessibility.Host {
                     apps.get(i).getPackageName().toString(), apps.get(i).getName().toString());
         }
         buildLetters();
+        refreshFavourites();
+        reloadFree();
         invalidate();
     }
 
@@ -871,6 +912,7 @@ public class LensView extends View implements GridAccessibility.Host {
                     && nickrout.lenslauncher.util.SystemUsage.hasAccessCached(getContext());
             mAppNamesEnabled = mSettings.getBoolean(Settings.KEY_APP_NAMES);
             mLettersEnabled = mSettings.getBoolean(Settings.KEY_TRAY_LETTERS);
+            mFavMark = mSettings.getInt(Settings.KEY_FAV_MARK, Settings.DEFAULT_FAV_MARK);
             int letterSize = Math.max(1, Math.min(10, mSettings.getInt(Settings.KEY_LETTER_SIZE, Settings.DEFAULT_LETTER_SIZE)));
             mLetterScale = 0.5f + 0.1f * letterSize; // 5 = 1.0, 1 = 0.6, 10 = 1.5
             mLetterPlace = mSettings.getInt(Settings.KEY_LETTER_PLACE, Settings.DEFAULT_LETTER_PLACE);
@@ -893,12 +935,14 @@ public class LensView extends View implements GridAccessibility.Host {
                     canvas.save();
                     canvas.clipPath(mTrayClip);
                 }
-                drawGrid(canvas, mApps.size());
+                drawGrid(canvas, gridCount());
                 reportLetter();
+                checkJoystickDwell();
                 if (clip) {
                     canvas.restore();
                 }
                 drawOverlays(canvas);
+                drawFolder(canvas);
             }
             if (mSettings.getBoolean(Settings.KEY_SHOW_TOUCH_SELECTION)) {
                 drawTouchSelection(canvas);
@@ -913,6 +957,9 @@ public class LensView extends View implements GridAccessibility.Host {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (mDrawType == DrawType.APPS && mOpenGroup != null && !mFolderByJoystick) {
+            return folderTouch(event);
+        }
         if (mDrawType == DrawType.APPS && mAdjusting) {
             return adjustTouch(event);
         }
@@ -1010,8 +1057,14 @@ public class LensView extends View implements GridAccessibility.Host {
                             mRectToSelect = hit;
                             mInsideRect = true;
                         }
-                        performLaunchVibration();
-                        launchApp();
+                        nickrout.lenslauncher.util.FreeLayout.Group box = mPickListener == null ? groupOfIndex(mSelectIndex) : null;
+                        if (box != null) {
+                            mSelectIndex = -1; // a tap on a box opens it
+                            openFolder(box, false);
+                        } else {
+                            performLaunchVibration();
+                            launchApp();
+                        }
                     }
                     return true;
                 }
@@ -1033,6 +1086,439 @@ public class LensView extends View implements GridAccessibility.Host {
     private int[] mSlotToApp = null;
 
     // Letters: when apps are sorted by name, the first app of each letter gets a faint letter at its top-left corner
+    // Favourites (held in the app list > Add to favourites) wear a gold mark, outside where the usage ring sits
+    private boolean[] mFavourite = new boolean[0];
+    private int mFavMark = Settings.DEFAULT_FAV_MARK;
+    private final Paint mPaintFav = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF mFavOval = new RectF();
+    private final android.util.SparseArray<android.graphics.PathEffect> mFavDashes = new android.util.SparseArray<>();
+
+    public void refreshFavourites() {
+        int n = mIdentifiers.length;
+        boolean[] fav = new boolean[n];
+        java.util.Set<String> pinned = PinStore.pinned(getContext());
+        boolean changed = n != mFavourite.length;
+        for (int i = 0; i < n; i++) {
+            fav[i] = pinned.contains(mIdentifiers[i]);
+            changed |= !changed && fav[i] != mFavourite[i];
+        }
+        mFavourite = fav;
+        if (changed) {
+            invalidate();
+        }
+    }
+
+    // centred on the icon, a little outside the usage ring, so both can show on the same app
+    private void drawFavouriteMark(Canvas canvas, RectF rect, int index) {
+        if (mFavMark == 3 || index < 0 || index >= mFavourite.length || !mFavourite[index]) {
+            return;
+        }
+        float w = rect.width();
+        float radius = w * 0.77f; // a clear gap outside the usage ring and its glow
+        float stroke = Math.max(LensCalculator.convertDpToPixel(1.2f, getContext()), w * 0.035f);
+        mPaintFav.setStyle(Paint.Style.STROKE);
+        mPaintFav.setStrokeCap(Paint.Cap.ROUND);
+        mPaintFav.setStrokeWidth(stroke);
+        mPaintFav.setColor(mLightInk ? Color.argb(235, 168, 120, 36) : Color.argb(235, 222, 178, 92));
+        mPaintFav.setPathEffect(null);
+        float cx = rect.centerX(), cy = rect.centerY();
+        if (mFavMark == 1) {
+            mFavOval.set(cx - radius, cy - radius, cx + radius, cy + radius);
+            canvas.drawArc(mFavOval, 225f, 90f, false, mPaintFav); // the top quarter
+            return;
+        }
+        if (mFavMark == 2) {
+            int key = Math.round(radius);
+            android.graphics.PathEffect dashes = mFavDashes.get(key);
+            if (dashes == null) {
+                float seg = (float) (2 * Math.PI * key) / 12f; // twelve dashes around
+                dashes = new android.graphics.DashPathEffect(new float[]{seg * 0.55f, seg * 0.45f}, 0);
+                mFavDashes.put(key, dashes);
+            }
+            mPaintFav.setPathEffect(dashes);
+        }
+        canvas.drawCircle(cx, cy, radius, mPaintFav);
+    }
+
+    // ---- Free mode (Settings > Home > Free mode): groups as boxes, the other apps packed around them.
+    // Arranging happens on ArrangeActivity with big icons; home only shows the result.
+    private boolean mFreeMode = false;
+    private nickrout.lenslauncher.util.FreeLayout.State mFree;
+    private nickrout.lenslauncher.util.FreeLayout.Placement mFreePlace;
+    private int[] mFreeAppSlot;
+    private String mFreeKey;
+    private int mFreeVersion = 0;
+    private final Paint mPaintGroup = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.text.TextPaint mPaintGroupLabel = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF mSlotA = new RectF();
+    private final RectF mBoxIconRect = new RectF();
+    private static final float BOX_ICON_INSET = 0.18f; // icons in a box are 64% wide: their rings stay inside it
+    private final RectF mSlotB = new RectF();
+
+    public void setFreeMode(boolean on) {
+        if (on != mFreeMode) {
+            mFreeMode = on;
+            buildLetters();
+        }
+        reloadFree();
+        invalidate();
+    }
+
+    public boolean isFreeMode() {
+        return mFreeMode;
+    }
+
+    // read the saved groups and order (arranged elsewhere), add new apps to the loose ones
+    public void reloadFree() {
+        mFreePlace = null;
+        mFreeAppSlot = null;
+        mFreeKey = null;
+        mSlotToApp = null;
+        if (!mFreeMode || mApps == null || mIdentifiers.length == 0) {
+            mFree = null;
+            return;
+        }
+        mFree = nickrout.lenslauncher.util.FreeLayout.load(getContext());
+        nickrout.lenslauncher.util.FreeLayout.sync(mFree, mIdentifiers);
+        nickrout.lenslauncher.util.FreeLayout.save(getContext(), mFree);
+        mFreeVersion++;
+        invalidate();
+    }
+
+    // where every app and box sits for the current grid size; recomputed only when something changed
+    private void ensureFreePlacement() {
+        if (mFree == null || getWidth() <= 0 || mApps == null) {
+            return;
+        }
+        final float gridTop = Math.max(mInsets.top, mGridTop);
+        final float gridBottom = Math.max(mInsets.bottom, mGridBottomReserve);
+        String key = mFreeVersion + "|" + getWidth() + "|" + getHeight() + "|" + gridTop + "|" + gridBottom + "|" + trayX() + "|" + trayY();
+        if (mFreePlace != null && key.equals(mFreeKey)) {
+            return;
+        }
+        mFreeKey = key;
+        mFreePlace = nickrout.lenslauncher.util.FreeLayout.place(mFree, mIdentifiers, n -> {
+            Grid g = gridFor(gridTop, gridBottom, n);
+            return new int[]{g.getItemCountHorizontal(), g.getItemCountVertical()};
+        });
+        Grid used = gridFor(gridTop, gridBottom, mFreePlace.count);
+        nickrout.lenslauncher.util.FreeLayout.saveHomeGrid(getContext(), used.getItemCountHorizontal(),
+                used.getItemCountVertical(), mFreePlace.count); // the arrange screen copies this exactly
+        mFreeAppSlot = new int[mIdentifiers.length];
+        java.util.Arrays.fill(mFreeAppSlot, -1);
+        for (int slot = 0; slot < mFreePlace.cells.length; slot++) {
+            if (mFreePlace.cells[slot] >= 0) mFreeAppSlot[mFreePlace.cells[slot]] = slot;
+        }
+        mSlotToApp = null;
+    }
+
+    // cells on the grid: one per app, or more in free mode (a box can leave a cell empty)
+    private int gridCount() {
+        if (mFree != null) {
+            ensureFreePlacement();
+            if (mFreePlace != null) return mFreePlace.count;
+        }
+        return mApps == null ? 0 : mApps.size();
+    }
+
+    // ---- a box opened like a folder: its apps at full size over a dimmed home
+    private nickrout.lenslauncher.util.FreeLayout.Group mOpenGroup;
+    private final RectF mFolderPanel = new RectF();
+    private final java.util.ArrayList<RectF> mFolderRects = new java.util.ArrayList<>();
+    private final java.util.ArrayList<Integer> mFolderApps = new java.util.ArrayList<>();
+    private int mFolderHot = -1;
+    private boolean mFolderByJoystick = false;
+    private float mFolderCX, mFolderCY;
+    private int mDwellGroup = -1;
+    private long mDwellSince = 0L;
+    private static final long JOYSTICK_OPEN_MS = 2000;
+    private final Paint mPaintFolder = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF mFolderEdit = new RectF();
+    private Runnable mOnArrange;
+
+    /** What the Edit button in an open box does (home opens the arrange screen). */
+    public void setOnArrange(Runnable r) {
+        mOnArrange = r;
+    }
+    private final android.text.TextPaint mPaintFolderText = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+
+    private nickrout.lenslauncher.util.FreeLayout.Group groupOfIndex(int index) {
+        if (mFree == null || index < 0 || index >= mIdentifiers.length) return null;
+        return mFree.groupOf(mIdentifiers[index]);
+    }
+
+    public boolean isFolderOpen() {
+        return mOpenGroup != null;
+    }
+
+    private void checkJoystickDwell() {
+        nickrout.lenslauncher.util.FreeLayout.Group g = mJoystickDriving && mMoving && mOpenGroup == null ? groupOfIndex(mSelectIndex) : null;
+        if (g == null) {
+            mDwellGroup = -1;
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (g.id != mDwellGroup) {
+            mDwellGroup = g.id;
+            mDwellSince = now;
+        } else if (now - mDwellSince >= JOYSTICK_OPEN_MS) {
+            mDwellGroup = -1;
+            // close the magnifier without opening anything, keep the joystick for the box
+            mAnimationHiding = true;
+            mSelectIndex = -1;
+            startAnimation(new LensAnimation(false));
+            mMoving = false;
+            openFolder(g, true);
+            return;
+        }
+        postInvalidateDelayed(100); // keep checking while resting
+    }
+
+    private void openFolder(nickrout.lenslauncher.util.FreeLayout.Group g, boolean byJoystick) {
+        mOpenGroup = g;
+        mFolderByJoystick = byJoystick;
+        mFolderApps.clear();
+        mFolderRects.clear();
+        java.util.HashMap<String, Integer> index = new java.util.HashMap<>();
+        for (int i = 0; i < mIdentifiers.length; i++) index.put(mIdentifiers[i], i);
+        for (String id : g.apps) {
+            Integer i = index.get(id);
+            if (i != null && mAppIcons != null && i < mAppIcons.size()) mFolderApps.add(i);
+        }
+        float d = getResources().getDisplayMetrics().density;
+        int n = Math.max(1, mFolderApps.size());
+        int cols = Math.min(4, n);
+        int rows = (n + cols - 1) / cols;
+        float cellW = 78f * d, cellH = 92f * d, pad = 18f * d, title = 34f * d;
+        float w = cols * cellW + 2 * pad, h = rows * cellH + title + 2 * pad;
+        float cx = getWidth() / 2f;
+        float cy = Math.max(mGridArea.top + h / 2f, Math.min(mGridArea.bottom - h / 2f, (mGridArea.top + mGridArea.bottom) / 2f));
+        mFolderPanel.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+        float icon = 54f * d;
+        for (int k = 0; k < mFolderApps.size(); k++) {
+            float x = mFolderPanel.left + pad + (k % cols) * cellW + cellW / 2f;
+            float y = mFolderPanel.top + pad + title + (k / cols) * cellH + icon / 2f + 6f * d;
+            mFolderRects.add(new RectF(x - icon / 2f, y - icon / 2f, x + icon / 2f, y + icon / 2f));
+        }
+        mFolderCX = mFolderPanel.centerX();
+        mFolderCY = mFolderPanel.centerY();
+        mFolderHot = byJoystick ? folderAppNear(mFolderCX, mFolderCY, true) : -1;
+        if (mLensListener != null) mLensListener.onLensProgress(1f);
+        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+        invalidate();
+    }
+
+    /** Closes an open box; true if one was open (Back uses this). */
+    public boolean closeFolder() {
+        if (mOpenGroup == null) return false;
+        mOpenGroup = null;
+        mFolderHot = -1;
+        mFolderByJoystick = false;
+        if (mLensListener != null) mLensListener.onLensProgress(0f);
+        invalidate();
+        return true;
+    }
+
+    // the app in the open box under (x, y), or the nearest one when [nearest]
+    private int folderAppNear(float x, float y, boolean nearest) {
+        int best = -1;
+        float bestD = Float.MAX_VALUE;
+        for (int k = 0; k < mFolderRects.size(); k++) {
+            RectF r = mFolderRects.get(k);
+            float dx = x - r.centerX(), dy = y - r.centerY();
+            float dd = dx * dx + dy * dy;
+            if (!nearest && !(Math.abs(dx) < r.width() * 0.75f && Math.abs(dy) < r.height() * 0.85f)) continue;
+            if (dd < bestD) { bestD = dd; best = k; }
+        }
+        return best;
+    }
+
+    private void launchFromFolder(int k) {
+        if (k < 0 || k >= mFolderApps.size()) { closeFolder(); return; }
+        mSelectIndex = mFolderApps.get(k);
+        mRectToSelect = new RectF(mFolderRects.get(k));
+        performLaunchVibration();
+        launchApp();
+        closeFolder();
+        mSelectIndex = -1;
+    }
+
+    private boolean folderTouch(MotionEvent e) {
+        float x = e.getX(), y = e.getY();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_MOVE: {
+                int hot = folderAppNear(x, y, false);
+                if (hot != mFolderHot) { mFolderHot = hot; invalidate(); }
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                if (mFolderEdit.contains(x, y) && mOnArrange != null) {
+                    closeFolder();
+                    mOnArrange.run();
+                    return true;
+                }
+                int hot = folderAppNear(x, y, false);
+                if (hot >= 0) launchFromFolder(hot);
+                else if (!mFolderPanel.contains(x, y)) closeFolder();
+                else { mFolderHot = -1; invalidate(); }
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                mFolderHot = -1;
+                invalidate();
+                return true;
+        }
+        return true;
+    }
+
+    private void drawFolder(Canvas canvas) {
+        if (mOpenGroup == null) return;
+        float d = getResources().getDisplayMetrics().density;
+        mPaintFolder.setStyle(Paint.Style.FILL);
+        mPaintFolder.setColor(mLightInk ? 0xB3F3F1EC : 0xC70D0D0F); // home steps back
+        canvas.drawRect(0, 0, getWidth(), getHeight(), mPaintFolder);
+        int c = mOpenGroup.colour;
+        float radius = 26f * d;
+        mPaintFolder.setColor(mLightInk ? 0xFFFFFFFF : 0xFF1C1B1F);
+        canvas.drawRoundRect(mFolderPanel, radius, radius, mPaintFolder);
+        mPaintFolder.setColor((c & 0x00FFFFFF) | 0x1F000000);
+        canvas.drawRoundRect(mFolderPanel, radius, radius, mPaintFolder);
+        mPaintFolder.setStyle(Paint.Style.STROKE);
+        mPaintFolder.setStrokeWidth(1.5f * d);
+        mPaintFolder.setColor((c & 0x00FFFFFF) | 0xC8000000);
+        canvas.drawRoundRect(mFolderPanel, radius, radius, mPaintFolder);
+        mPaintFolderText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        mPaintFolderText.setTextSize(13f * d);
+        mPaintFolderText.setLetterSpacing(0.08f);
+        mPaintFolderText.setColor(c);
+        mPaintFolderText.setTextAlign(Paint.Align.LEFT);
+        canvas.drawText(mOpenGroup.name.toUpperCase(java.util.Locale.getDefault()), mFolderPanel.left + 20f * d, mFolderPanel.top + 32f * d, mPaintFolderText);
+        if (mOnArrange != null && !mFolderByJoystick) {
+            // Edit: straight to the arrange screen
+            String edit = getContext().getString(R.string.free_edit);
+            mPaintFolderText.setTextAlign(Paint.Align.RIGHT);
+            mPaintFolderText.setColor(mLightInk ? 0xFF1C1C1E : 0xFFE8E8EA);
+            float ex = mFolderPanel.right - 20f * d, ey = mFolderPanel.top + 32f * d;
+            canvas.drawText(edit, ex, ey, mPaintFolderText);
+            float ew = mPaintFolderText.measureText(edit);
+            mFolderEdit.set(ex - ew - 14f * d, ey - 24f * d, ex + 14f * d, ey + 12f * d);
+            mPaintFolder.setStyle(Paint.Style.STROKE);
+            mPaintFolder.setStrokeWidth(1f * d);
+            mPaintFolder.setColor(mLightInk ? 0x661C1C1E : 0x66E8E8EA);
+            canvas.drawRoundRect(mFolderEdit.left + 4f * d, mFolderEdit.top + 4f * d, mFolderEdit.right - 4f * d, mFolderEdit.bottom - 4f * d,
+                    14f * d, 14f * d, mPaintFolder);
+            mPaintFolderText.setColor(c);
+            mPaintFolderText.setTextAlign(Paint.Align.LEFT);
+        } else {
+            mFolderEdit.setEmpty();
+        }
+        mPaintFolderText.setTypeface(Typeface.DEFAULT);
+        mPaintFolderText.setTextSize(11.5f * d);
+        mPaintFolderText.setLetterSpacing(0f);
+        mPaintFolderText.setTextAlign(Paint.Align.CENTER);
+        mPaintFolderText.setColor(mLightInk ? 0xFF1C1C1E : 0xFFE8E8EA);
+        for (int k = 0; k < mFolderRects.size(); k++) {
+            RectF r = mFolderRects.get(k);
+            if (k == mFolderHot) {
+                mPaintFolder.setStyle(Paint.Style.FILL);
+                mPaintFolder.setColor((c & 0x00FFFFFF) | 0x40000000);
+                canvas.drawCircle(r.centerX(), r.centerY(), r.width() * 0.68f, mPaintFolder);
+            }
+            drawAppIcon(canvas, r, mFolderApps.get(k));
+            CharSequence label = android.text.TextUtils.ellipsize(mApps.get(mFolderApps.get(k)).getLabel(), mPaintFolderText,
+                    74f * d, android.text.TextUtils.TruncateAt.END);
+            canvas.drawText(label, 0, label.length(), r.centerX(), r.bottom + 17f * d, mPaintFolderText);
+        }
+    }
+
+    // the group of the app the magnifier is on (free mode), for the clock
+    private String groupNameOf(int index) {
+        if (mFree == null || index < 0 || index >= mIdentifiers.length) return null;
+        nickrout.lenslauncher.util.FreeLayout.Group g = mFree.groupOf(mIdentifiers[index]);
+        return g == null ? null : g.name;
+    }
+
+    // where slot [slot] sits on the flat grid (no magnification)
+    private boolean slotRectFlat(int slot, RectF out) {
+        float gridTop = Math.max(mInsets.top, mGridTop);
+        float gridBottom = Math.max(mInsets.bottom, mGridBottomReserve);
+        Grid grid = gridFor(gridTop, gridBottom, gridCount());
+        int cols = grid.getItemCountHorizontal();
+        if (cols <= 0) {
+            return false;
+        }
+        int xi = slot % cols;
+        int yi = slot / cols;
+        float left = mInsets.left + trayX() + (xi + 1) * grid.getSpacingHorizontal() + xi * grid.getItemSize()
+                + (yi == grid.getItemCountVertical() - 1 ? lastRowShift(grid) : 0f);
+        float top = gridTop + trayY() + (yi + 1) * grid.getSpacingVertical() + yi * grid.getItemSize();
+        out.set(left, top, left + grid.getItemSize(), top + grid.getItemSize());
+        return true;
+    }
+
+    // each group as a box around its apps, the name inside the top-left corner; it follows the magnifier
+    private void drawGroups(Canvas canvas, Grid grid, float distortion) {
+        if (mFreePlace == null || mFreePlace.boxes.isEmpty()) {
+            return;
+        }
+        int cols = grid.getItemCountHorizontal();
+        if (cols != mFreePlace.cols) {
+            return;
+        }
+        float d = getResources().getDisplayMetrics().density;
+        float pad = Math.max(3f * d, Math.min(grid.getSpacingHorizontal(), grid.getSpacingVertical()) * 0.4f);
+        boolean lens = mTouchX >= 0 && mTouchY >= 0 && distortion > 0f;
+        float text = Math.min(9f * d, Math.max(7f * d, grid.getItemSize() * 0.2f));
+        mPaintGroupLabel.setTextSize(text);
+        mPaintGroupLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        mPaintGroupLabel.setLetterSpacing(0.06f);
+        for (nickrout.lenslauncher.util.FreeLayout.Box b : mFreePlace.boxes) {
+            if (!slotRectFlat(b.row * cols + b.col, mSlotA)
+                    || !slotRectFlat((b.row + b.h - 1) * cols + b.col + b.w - 1, mSlotB)) {
+                return;
+            }
+            float sh = grid.getSpacingHorizontal() / 2f, sv = grid.getSpacingVertical() / 2f, item = grid.getItemSize();
+            float glow = 3f * d;
+            // the biggest ring an app can wear: the usage ring, or the gold favourite mark (drawn further out)
+            float ringOf1 = Math.max(0.5f * 1.32f + glow / item, mFavMark == 3 ? 0f : 0.80f);
+            float ringOut = item * ringOf1;                                   // an outside app's ring, from its centre
+            float ringIn = item * (1f - 2f * BOX_ICON_INSET) * ringOf1;       // an inside app's ring
+            // distance from the cell's edge into this box: outside rings reach (ringOut - item/2 - gap); inside rings
+            // start at (item/2 + gap - ringIn). Put the line halfway between, never less than 2 dp from either.
+            float outReach = ringOut - item / 2f - Math.min(sh, sv);
+            float inStart = item / 2f + Math.min(sh, sv) - ringIn;
+            float inset = Math.max(2f * d, (outReach + inStart) / 2f);
+            float l = mSlotA.left - sh + inset, t = mSlotA.top - sv + inset, r = mSlotB.right + sh - inset, bt = mSlotB.bottom + sv - inset;
+            // never past the tray's edge (or the screen's, without a tray)
+            float edge = 4f * d;
+            float minL = mTray && !mTrayRect.isEmpty() ? mTrayRect.left + edge : mInsets.left + edge;
+            float maxR = mTray && !mTrayRect.isEmpty() ? mTrayRect.right - edge : getWidth() - mInsets.right - edge;
+            float minT = mTray && !mTrayRect.isEmpty() ? mTrayRect.top + edge : mGridArea.top;
+            float maxB = mTray && !mTrayRect.isEmpty() ? mTrayRect.bottom - edge : mGridArea.bottom;
+            l = Math.max(l, minL); r = Math.min(r, maxR); t = Math.max(t, minT); bt = Math.min(bt, maxB);
+            if (lens) {
+                l = LensCalculator.shiftPoint(mTouchX, l, getWidth(), mAnimationMultiplier, distortion);
+                r = LensCalculator.shiftPoint(mTouchX, r, getWidth(), mAnimationMultiplier, distortion);
+                t = LensCalculator.shiftPoint(mTouchY, t, getHeight(), mAnimationMultiplier, distortion);
+                bt = LensCalculator.shiftPoint(mTouchY, bt, getHeight(), mAnimationMultiplier, distortion);
+            }
+            float radius = Math.min(14f * d, (bt - t) / 4f);
+            int c = b.group.colour;
+            mPaintGroup.setStyle(Paint.Style.FILL);
+            mPaintGroup.setColor((c & 0x00FFFFFF) | (mLightInk ? 0x26000000 : 0x26000000));
+            canvas.drawRoundRect(l, t, r, bt, radius, radius, mPaintGroup);
+            mPaintGroup.setStyle(Paint.Style.STROKE);
+            mPaintGroup.setStrokeWidth(1.1f * d);
+            mPaintGroup.setColor((c & 0x00FFFFFF) | 0xB0000000);
+            canvas.drawRoundRect(l, t, r, bt, radius, radius, mPaintGroup);
+            mPaintGroupLabel.setColor((c & 0x00FFFFFF) | 0xF0000000);
+            String name = android.text.TextUtils.ellipsize(b.group.name.toUpperCase(java.util.Locale.getDefault()),
+                    mPaintGroupLabel, Math.max(1f, r - l - radius), android.text.TextUtils.TruncateAt.END).toString();
+            canvas.drawText(name, l + Math.max(6f * d, radius * 0.5f), t + text + 2f * d, mPaintGroupLabel);
+        }
+    }
+
     private boolean mLettersOn = false; // sorted by name, more than one letter
     private boolean mLettersEnabled = false; // Settings > Home > Letters in the tray
     private float mLetterScale = 1f;
@@ -1055,7 +1541,7 @@ public class LensView extends View implements GridAccessibility.Host {
             if (mLetterStart[i]) groups++;
         }
         nickrout.lenslauncher.util.AppSorter.SortType sort = mSettings.getSortType();
-        mLettersOn = groups > 1 && (sort == nickrout.lenslauncher.util.AppSorter.SortType.LABEL_ASCENDING
+        mLettersOn = !mFreeMode && groups > 1 && (sort == nickrout.lenslauncher.util.AppSorter.SortType.LABEL_ASCENDING
                 || sort == nickrout.lenslauncher.util.AppSorter.SortType.LABEL_DESCENDING);
     }
 
@@ -1071,7 +1557,7 @@ public class LensView extends View implements GridAccessibility.Host {
         mPaintLetter.setTextSize(w * 0.46f * mLetterScale);
         // Every letter keeps the same distance, as if every app had a usage ring, so they all line up the same way
         // and none touches its icon or ring. Scales with the icon, so the gap holds under the magnifier too.
-        float reach = w * 0.68f + w * 0.07f;
+        float reach = w * 0.78f + w * 0.05f; // clear of the usage ring and the favourite mark
         float half = mPaintLetter.getTextSize() * 0.36f; // about half a capital letter
         float centre = -(mPaintLetter.descent() + mPaintLetter.ascent()) / 2f;
         String letter = String.valueOf(mAppLetter[index]);
@@ -1087,6 +1573,9 @@ public class LensView extends View implements GridAccessibility.Host {
     private void reportLetter() {
         String letter = mLettersOn && mLettersEnabled && mMoving && mSelectIndex >= 0 && mSelectIndex < mAppLetter.length
                 ? String.valueOf(mAppLetter[mSelectIndex]) : null;
+        if (mFree != null) {
+            letter = mMoving ? groupNameOf(mSelectIndex) : null; // free mode: the clock shows the group you are in
+        }
         if (!android.text.TextUtils.equals(letter, mShownLetter)) {
             mShownLetter = letter;
             if (mLensListener != null) {
@@ -1103,6 +1592,11 @@ public class LensView extends View implements GridAccessibility.Host {
     // cheap when nothing changed: the full mapping is only rebuilt when the grid, the apps or the settings change,
     // or once a minute (usage moves slowly)
     private void updateSlotMap(Grid grid) {
+        if (mFreePlace != null) {
+            mSlotToApp = mFreePlace.cells;
+            mSlotKey = null;
+            return;
+        }
         if (mApps == null || mSettings.getSortType() != nickrout.lenslauncher.util.AppSorter.SortType.THUMB_REACH
                 || grid.getItemCountHorizontal() <= 0) {
             mSlotToApp = null;
@@ -1136,12 +1630,12 @@ public class LensView extends View implements GridAccessibility.Host {
         }
         float gridTop = Math.max(mInsets.top, mGridTop);
         float gridBottom = Math.max(mInsets.bottom, mGridBottomReserve);
-        Grid grid = gridFor(gridTop, gridBottom, mApps.size());
+        Grid grid = gridFor(gridTop, gridBottom, gridCount());
         if (grid.getItemCountHorizontal() <= 0) {
             return false;
         }
         updateSlotMap(grid);
-        int slot = mSlotToApp == null ? index : nickrout.lenslauncher.util.ThumbReach.slotOf(index);
+        int slot = mSlotToApp == null ? index : (mFreePlace != null && mSlotToApp == mFreePlace.cells) ? mFreeAppSlot[index] : nickrout.lenslauncher.util.ThumbReach.slotOf(index);
         int xi = slot % grid.getItemCountHorizontal();
         int yi = slot / grid.getItemCountHorizontal();
         float left = mInsets.left + trayX() + (xi + 1) * grid.getSpacingHorizontal() + xi * grid.getItemSize()
@@ -1158,12 +1652,12 @@ public class LensView extends View implements GridAccessibility.Host {
         }
         float gridTop = Math.max(mInsets.top, mGridTop);
         float gridBottom = Math.max(mInsets.bottom, mGridBottomReserve);
-        Grid grid = gridFor(gridTop, gridBottom, mApps.size());
+        Grid grid = gridFor(gridTop, gridBottom, gridCount());
         updateSlotMap(grid);
         for (int yi = 0; yi < grid.getItemCountVertical(); yi++) {
             for (int xi = 0; xi < grid.getItemCountHorizontal(); xi++) {
                 int index = yi * grid.getItemCountHorizontal() + xi;
-                if (index >= mApps.size()) {
+                if (index >= gridCount()) {
                     return -1;
                 }
                 float left = mInsets.left + trayX() + (xi + 1) * grid.getSpacingHorizontal() + xi * grid.getItemSize()
@@ -1171,7 +1665,8 @@ public class LensView extends View implements GridAccessibility.Host {
                 float top = gridTop + trayY() + (yi + 1) * grid.getSpacingVertical() + yi * grid.getItemSize();
                 if (x >= left && x <= left + grid.getItemSize() && y >= top && y <= top + grid.getItemSize()) {
                     outRect.set(left, top, left + grid.getItemSize(), top + grid.getItemSize());
-                    return appAtSlot(index);
+                    int app = appAtSlot(index);
+                    return app < 0 ? -1 : app; // an empty cell inside a box
                 }
             }
         }
@@ -1204,7 +1699,11 @@ public class LensView extends View implements GridAccessibility.Host {
             }
         } else {
             performLaunchVibration();
-            if (mSelectIndex >= 0) {
+            nickrout.lenslauncher.util.FreeLayout.Group box = mPickListener == null ? groupOfIndex(mSelectIndex) : null;
+            if (box != null) {
+                mSelectIndex = -1; // lifted on a box: open it
+                openFolder(box, false);
+            } else if (mSelectIndex >= 0) {
                 launchApp();
                 mLaunched = true;
             }
@@ -1300,6 +1799,9 @@ public class LensView extends View implements GridAccessibility.Host {
         mGridCellWidth = grid.getItemSize() + grid.getSpacingHorizontal();
         final float lastRowShift = lastRowShift(grid);
         final int lastRow = grid.getItemCountVertical() - 1;
+        if (mDrawType == DrawType.APPS) {
+            drawGroups(canvas, grid, distortion);
+        }
         mInsideRect = false;
         // joystick: if the lens point is between icons, snap to the nearest one so letting go always opens what you see
         int nearestIndex = -1;
@@ -1316,6 +1818,9 @@ public class LensView extends View implements GridAccessibility.Host {
 
                 int currentItem = (int) (y * ((float) grid.getItemCountHorizontal()) + (x + 1.0f));
                 int currentIndex = appAtSlot(currentItem - 1); // thumb reach rearranges which app sits where
+                if (mDrawType == DrawType.APPS && currentIndex < 0) {
+                    continue; // free mode: an empty cell inside a box
+                }
 
                 if (currentItem <= grid.getItemCount() || mDrawType == DrawType.CIRCLES) {
                     RectF rect = mScratchRect;
@@ -1363,7 +1868,12 @@ public class LensView extends View implements GridAccessibility.Host {
                         }
                     }
 
-                    if (mDrawType == DrawType.APPS) {
+                    if (mDrawType == DrawType.APPS && groupOfIndex(currentIndex) != null) {
+                        // inside a box: smaller, a touch lower, so the box has room for its name and an edge
+                        float k = rect.width() * BOX_ICON_INSET;
+                        mBoxIconRect.set(rect.left + k, rect.top + k * 1.3f, rect.right - k, rect.bottom - k * 0.7f);
+                        drawAppIcon(canvas, mBoxIconRect, currentIndex);
+                    } else if (mDrawType == DrawType.APPS) {
                         drawAppIcon(canvas, rect, currentIndex);
                         drawCornerLetter(canvas, rect, currentIndex);
                     } else if (mDrawType == DrawType.CIRCLES) {
@@ -1527,6 +2037,7 @@ public class LensView extends View implements GridAccessibility.Host {
                 canvas.drawCircle(rect.centerX(), rect.centerY(), rect.width() / 2f + 5f * d, mPaintHighlight);
             }
             drawUsageHalo(canvas, rect, index);
+            drawFavouriteMark(canvas, rect, index);
             drawGridName(canvas, rect, index);
             drawNotificationDot(canvas, rect, index);
 

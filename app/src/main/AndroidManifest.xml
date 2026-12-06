@@ -45,6 +45,11 @@
             android:value="nickrout.lenslauncher.model" />
 
         <activity
+            android:name=".ui.ArrangeActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/PanelTheme"/>
+        <activity
             android:name=".ui.ThumbTestActivity"
             android:exported="false"
             android:screenOrientation="portrait"

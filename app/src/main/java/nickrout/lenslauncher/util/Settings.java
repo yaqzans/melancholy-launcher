@@ -99,6 +99,10 @@ public class Settings {
     public static final String KEY_JOYSTICK_SPEED = "joystick_speed";
     public static final String KEY_WALKTHROUGH_DONE = "walkthrough_done";
     public static final String KEY_HALO_STYLE = "halo_style";
+    public static final String KEY_FAV_MARK = "favourite_mark"; // 0 gold ring, 1 gold arc, 2 gold dashes, 3 off
+    public static final String KEY_FREE_MODE = "free_mode"; // own order and groups instead of a sort
+    public static final boolean DEFAULT_FREE_MODE = false;
+    public static final int DEFAULT_FAV_MARK = 0;
     public static final String KEY_BOTTOM_LAYOUT = "bottom_layout";
     public static final String KEY_HALO_SOURCE = "halo_source";
     public static final String KEY_MAGNIFIER_DOT = "magnifier_dot";
@@ -106,6 +110,8 @@ public class Settings {
     public static final String KEY_MAGNET = "magnetic_cursor";
     public static final String KEY_FOCUS_ROW_SIZE = "focus_row_size"; // 0 small, 1 medium, 2 large, 3 extra large
     public static final int DEFAULT_FOCUS_ROW_SIZE = 1;
+    public static final String KEY_FOCUS_ROW_COUNT = "focus_row_count"; // 0..3 = 3..6 apps
+    public static final int DEFAULT_FOCUS_ROW_COUNT = 1;
     public static final String KEY_LAST_ROW = "last_row"; // a short last row of the grid: 0 left, 1 centre, 2 right
     public static final int DEFAULT_LAST_ROW = 0;
     public static final String KEY_FOCUS = "focus_hours";
@@ -274,6 +280,8 @@ public class Settings {
             return sharedPreferences().getBoolean(name, DEFAULT_LEFT_HANDED);
         } else if (name.equals(KEY_APP_NAMES)) {
             return sharedPreferences().getBoolean(name, DEFAULT_APP_NAMES);
+        } else if (name.equals(KEY_FREE_MODE)) {
+            return sharedPreferences().getBoolean(name, DEFAULT_FREE_MODE);
         } else if (name.equals(KEY_TRAY_LETTERS)) {
             return sharedPreferences().getBoolean(name, DEFAULT_TRAY_LETTERS);
         } else if (name.equals(KEY_MAGNIFIER_DOT)) {

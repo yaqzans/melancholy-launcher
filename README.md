@@ -43,6 +43,10 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - A thumb test: 24 targets on your real grid in about half a minute, then your hit rate, a map of where you are
   slow, and suggested settings. You can keep them, ignore them or go back to the defaults.
 - The last row can sit left, centred or right.
+- Free mode, if you would rather place apps yourself (Settings › Home): put any app anywhere and make coloured
+  groups. On home a group is a box of small icons; tap it (or rest the joystick on it for 2 seconds) and it opens
+  like a folder. Hold an empty spot to arrange: your home made big, where you drag apps and groups around, drop one
+  app on another to make a group, and pick each group's name, colour and shape.
 - Letters, if you want them (off by default, Settings › Home): a small letter beside the first app of each letter,
   in the corner or underneath, and the clock shows your letter while you magnify. The size goes from small to big.
 
@@ -54,7 +58,8 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Switch hands without opening Settings: double tap the empty space left of the clock and the bar flips over.
 
 **Home**
-- Four styles: Classic, Tray, Editorial and Focus row (four favourites above the bar).
+- Four styles: Classic, Tray, Editorial and Focus row (3 to 6 favourites above the bar).
+- Favourites: a gold ring, arc or dashes around the apps you mark (hold an app in the app list).
 - Clock: tap the time for alarms, the date for your calendar, the weather for your weather app, the next event to
   open it. Hold any of them for settings.
 - Under the date: your next event, next alarm, battery or a second time zone, and the weather beside it.
@@ -64,8 +69,8 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 
 **App list**
 - Search that forgives typos, and can open the only match by itself.
-- New apps (installed in the last day), recent apps and pinned apps on top, then A to Z with a letter strip.
-- Hold any app: its shortcuts, pin, hide from home, app info, uninstall.
+- New apps (installed in the last day), recent apps and favourites on top, then A to Z with a letter strip.
+- Hold any app: its shortcuts, add to favourites, hide from home, app info, uninstall.
 
 **Widgets panel**
 - Today: your screen time today, your week, and the three apps that used most of it.
@@ -73,7 +78,7 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Any app's widget, added with the + at the top. Hold a card or widget to resize, move or remove it.
 
 **Settings**
-- Three tabs: Home (what you see), Controls (how you reach apps), Apps (hide, pin, sort).
+- Three tabs: Home (what you see), Controls (how you reach apps), Apps (hide, favourites, sort).
 - Search finds any setting by name and jumps to it.
 - Every look (joystick, pad, crosshair, home style) shows a picture of each choice.
 - Back up and restore. A short first-run tour, which you can see again from Settings.
