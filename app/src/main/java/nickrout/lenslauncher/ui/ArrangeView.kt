@@ -308,14 +308,15 @@ class ArrangeView(context: Context, private val ids: Array<String>, private val 
         val key = dragKey ?: return
         val p = place ?: return
         val x = fingerX + scrollX
-        val y = fingerY + scroll
+        // an app being dragged is drawn above the finger (so the finger does not hide it): aim with the icon, not the finger
+        val y = fingerY + scroll - if (key.startsWith("a:")) cw * 0.35f else 0f
         if (x < padX || x > padX + COLS * cw) return
         val c = ((x - padX) / cw).toInt().coerceIn(0, COLS - 1)
         val r = ((y - padTop) / ch).toInt().coerceAtLeast(0)
         val cell = r * COLS + c
         val app = if (cell < p.cells.size) p.cells[cell] else -1
         val centre = if (cell < p.cells.size) centre(cell) else null
-        val nearMiddle = centre != null && hypot(x - centre[0], y - centre[1]) < cw * 0.26f
+        val nearMiddle = centre != null && hypot(x - centre[0], y - centre[1]) < cw * 0.36f
         val dragged = if (key.startsWith("a:")) key.substring(2) else null
         // over the thing being dragged (it has already moved under the finger): keep the current preview
         if (app >= 0 && ids[app] == dragged) return
@@ -380,7 +381,7 @@ class ArrangeView(context: Context, private val ids: Array<String>, private val 
     }
 
     private fun checkHover() {
-        if (hoverApp >= 0 && groupTarget != hoverApp && SystemClock.uptimeMillis() - hoverSince > 380) {
+        if (hoverApp >= 0 && groupTarget != hoverApp && SystemClock.uptimeMillis() - hoverSince > 300) {
             groupTarget = hoverApp
             performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
         }

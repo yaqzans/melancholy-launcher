@@ -30,6 +30,7 @@ Updates come the same way: download the new one and open it. Your settings stay.
 Most home screens are pages of icons you swipe through. This one puts every app on one screen and you find one with
 a magnifier: slide your thumb over the grid, the apps under it grow, lift to open. A joystick in the corner moves the
 same magnifier, so one thumb reaches the top of a big phone. A thin line at the bottom opens everything else.
+Rather place apps yourself? Free mode lets you put them anywhere and make groups that open like folders.
 
 No ads, no accounts, no tracking. Dark by default, and every feature can be switched off.
 
