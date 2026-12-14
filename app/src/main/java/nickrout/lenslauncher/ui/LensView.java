@@ -756,7 +756,6 @@ public class LensView extends View implements GridAccessibility.Host {
     // Per-app keys and the halo setting, prepared once instead of on every frame.
     private String[] mIdentifiers = new String[0];
     private boolean mUsageRingsEnabled = true;
-    private boolean mAppNamesEnabled = false;
     private float mGridCellWidth = 0f;
 
     public void setPackageManager(PackageManager packageManager) {
@@ -910,7 +909,6 @@ public class LensView extends View implements GridAccessibility.Host {
             }
             mHaloFromSystem = mSettings.getInt(Settings.KEY_HALO_SOURCE, Settings.DEFAULT_HALO_SOURCE) == 1
                     && nickrout.lenslauncher.util.SystemUsage.hasAccessCached(getContext());
-            mAppNamesEnabled = mSettings.getBoolean(Settings.KEY_APP_NAMES);
             mLettersEnabled = mSettings.getBoolean(Settings.KEY_TRAY_LETTERS);
             mFavMark = mSettings.getInt(Settings.KEY_FAV_MARK, Settings.DEFAULT_FAV_MARK);
             int letterSize = Math.max(1, Math.min(10, mSettings.getInt(Settings.KEY_LETTER_SIZE, Settings.DEFAULT_LETTER_SIZE)));
@@ -1125,9 +1123,7 @@ public class LensView extends View implements GridAccessibility.Host {
             return;
         }
         float w = rect.width();
-        // a clear gap outside the usage ring and its glow; Plain's ring hugs the icon (1.08 r instead of 1.30 r), so
-        // the gold mark moves in by the same amount and the space between the two rings stays the same
-        float radius = mHaloStyle == 3 ? w * 0.66f : w * 0.77f;
+        float radius = w * 0.77f; // a clear gap outside the usage ring (any of its four looks) and its glow
         float stroke = Math.max(LensCalculator.convertDpToPixel(1.2f, getContext()), w * 0.035f);
         mPaintFav.setStyle(Paint.Style.STROKE);
         mPaintFav.setStrokeCap(Paint.Cap.ROUND);
@@ -1158,11 +1154,11 @@ public class LensView extends View implements GridAccessibility.Host {
             int near = Math.max(1, Math.round(radius * 0.05f));
             mPaintFavGlow.setMaskFilter(favBlur(wide * 2));
             mPaintFavGlow.setStrokeWidth(stroke * 4.5f);
-            mPaintFavGlow.setAlpha(110);
+            mPaintFavGlow.setAlpha(mLightInk ? 45 : 110); // on a light tray the halo is kept faint, or it smears
             canvas.drawCircle(cx, cy, radius, mPaintFavGlow);
             mPaintFavGlow.setMaskFilter(favBlur(near * 2));
             mPaintFavGlow.setStrokeWidth(stroke * 2f);
-            mPaintFavGlow.setAlpha(200);
+            mPaintFavGlow.setAlpha(mLightInk ? 90 : 200);
             canvas.drawCircle(cx, cy, radius, mPaintFavGlow);
             mPaintFav.setStrokeWidth(stroke * 0.8f);
         }
@@ -1578,9 +1574,36 @@ public class LensView extends View implements GridAccessibility.Host {
     // and easy to ignore when you don't. Scales with the icon, so it grows under the magnifier too.
     /** A letter is drawn under this app (not in the corner). */
     private boolean letterUnder(int index) {
-        return mLettersOn && mLettersEnabled && mLetterPlace == 1 && !mAppNamesEnabled
+        return mLettersOn && mLettersEnabled && mLetterPlace == 1
                 && index >= 0 && index < mLetterStart.length && mLetterStart[index];
     }
+
+    // letters are drawn last, on top of every icon and ring around them (only a few: the first app of each letter)
+    private final java.util.ArrayList<RectF> mLetterRects = new java.util.ArrayList<>();
+    private final java.util.ArrayList<Integer> mLetterIndexes = new java.util.ArrayList<>();
+    private int mLetterCount = 0;
+
+    private void queueLetter(RectF rect, int index) {
+        if (!mLettersOn || !mLettersEnabled || index < 0 || index >= mLetterStart.length || !mLetterStart[index]) {
+            return;
+        }
+        if (mLetterCount == mLetterRects.size()) {
+            mLetterRects.add(new RectF());
+            mLetterIndexes.add(0);
+        }
+        mLetterRects.get(mLetterCount).set(rect);
+        mLetterIndexes.set(mLetterCount, index);
+        mLetterCount++;
+    }
+
+    private void drawQueuedLetters(Canvas canvas) {
+        for (int i = 0; i < mLetterCount; i++) {
+            drawCornerLetter(canvas, mLetterRects.get(i), mLetterIndexes.get(i));
+        }
+        mLetterCount = 0;
+    }
+
+    private final Paint mPaintLetterOutline = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private void drawCornerLetter(Canvas canvas, RectF rect, int index) {
         if (!mLettersOn || !mLettersEnabled || index < 0 || index >= mLetterStart.length || !mLetterStart[index]) {
@@ -1596,12 +1619,23 @@ public class LensView extends View implements GridAccessibility.Host {
         float half = mPaintLetter.getTextSize() * 0.36f; // about half a capital letter
         float centre = -(mPaintLetter.descent() + mPaintLetter.ascent()) / 2f;
         String letter = String.valueOf(mAppLetter[index]);
-        if (mLetterPlace == 1 && !mAppNamesEnabled) {
-            canvas.drawText(letter, rect.centerX(), rect.centerY() + reach + half + centre, mPaintLetter);
+        // a dark outline under the letter keeps it readable where it crosses a neighbour's ring or gold mark
+        mPaintLetterOutline.set(mPaintLetter);
+        mPaintLetterOutline.setStyle(Paint.Style.STROKE);
+        mPaintLetterOutline.setStrokeJoin(Paint.Join.ROUND);
+        mPaintLetterOutline.setStrokeWidth(mPaintLetter.getTextSize() * 0.22f);
+        mPaintLetterOutline.setColor(mLightInk ? Color.argb(235, 244, 242, 238) : Color.argb(235, 13, 13, 15)); // light background: light outline
+        float lx, ly;
+        if (mLetterPlace == 1) {
+            lx = rect.centerX();
+            ly = rect.centerY() + reach + half + centre;
         } else {
             float along = (reach + half) * 0.7071f; // up and left, on the diagonal
-            canvas.drawText(letter, rect.centerX() - along, rect.centerY() - along + centre, mPaintLetter);
+            lx = rect.centerX() - along;
+            ly = rect.centerY() - along + centre;
         }
+        canvas.drawText(letter, lx, ly, mPaintLetterOutline);
+        canvas.drawText(letter, lx, ly, mPaintLetter);
     }
 
     // tell home which letter the magnifier is on, only when it changes
@@ -1910,13 +1944,15 @@ public class LensView extends View implements GridAccessibility.Host {
                         drawAppIcon(canvas, mBoxIconRect, currentIndex);
                     } else if (mDrawType == DrawType.APPS) {
                         drawAppIcon(canvas, rect, currentIndex);
-                        drawCornerLetter(canvas, rect, currentIndex);
+                        queueLetter(rect, currentIndex); // drawn after every icon, so no neighbour paints over it
                     } else if (mDrawType == DrawType.CIRCLES) {
                         drawCircle(canvas, rect);
                     }
                 }
             }
         }
+
+        drawQueuedLetters(canvas);
 
         if (mMoving && !mAnimationHiding && mSelectIndex >= 0 && selectIndex != mSelectIndex && previousRect != null
                 && !(mTouchY < cancelLine())) { // never hold on to an app while the finger is in the cancel zone
@@ -2069,21 +2105,23 @@ public class LensView extends View implements GridAccessibility.Host {
                 mPaintHighlight.setStyle(Paint.Style.STROKE);
                 mPaintHighlight.setStrokeWidth(3f * d);
                 mPaintHighlight.setColor(androidx.core.content.ContextCompat.getColor(getContext(), R.color.brandAccent));
-                canvas.drawCircle(rect.centerX(), rect.centerY(), rect.width() / 2f + 5f * d, mPaintHighlight);
+                canvas.drawCircle(rect.centerX(), rect.centerY(),
+                        Math.max(rect.width() / 2f + 5f * d, outerReach(rect, index) + 4f * d), mPaintHighlight);
             }
-            drawUsageHalo(canvas, rect, index);
-            drawFavouriteMark(canvas, rect, index);
-            drawGridName(canvas, rect, index);
+            if (mHaloStyle == 3) {
+                drawFavouriteMark(canvas, rect, index); // dots on top: the gold glow must not tint them
+                drawUsageHalo(canvas, rect, index);
+            } else {
+                drawUsageHalo(canvas, rect, index);
+                drawFavouriteMark(canvas, rect, index);
+            }
             drawNotificationDot(canvas, rect, index);
 
             /**
              * Check if the app was installed Settings.SHOW_NEW_APP_TAG_DURATION ago, and if it has been opened since.
              * If not, drawNewAppTag()
              */
-            if (mApps.get(index).getInstallDate() >= (System.currentTimeMillis() - Settings.SHOW_NEW_APP_TAG_DURATION)
-                    && !getContext().getPackageName().equals(mApps.get(index).getPackageName().toString()) // never Pollex itself
-                    && AppPersistent.getAppOpenCount(
-                    mApps.get(index).getPackageName().toString(), mApps.get(index).getName().toString()) == 0) {
+            if (isNewApp(index)) {
                 drawNewAppTag(canvas, rect, index);
             }
         }
@@ -2120,30 +2158,66 @@ public class LensView extends View implements GridAccessibility.Host {
         float r = Math.max(LensCalculator.convertDpToPixel(3f, getContext()), rect.width() * 0.12f);
         float cx = rect.right - r * 0.6f;
         float cy = rect.top + r * 0.6f;
+        mPaintNotifRing.setColor(dotOutline());
         canvas.drawCircle(cx, cy, r + LensCalculator.convertDpToPixel(1.5f, getContext()), mPaintNotifRing);
         canvas.drawCircle(cx, cy, r, mPaintNotifDot);
     }
 
-    // Optional small name under each icon (Settings > App names on grid). Only at rest, so zooming stays clean.
-    private void drawGridName(Canvas canvas, RectF rect, int index) {
-        if (!mAppNamesEnabled || mAnimationMultiplier > 0.02f) {
-            return;
+    // the thin edge around the orange dots: the tray's own colour, so it reads as a cut-out on dark and on light
+    private int dotOutline() {
+        return mLightInk ? Color.rgb(236, 233, 226) : Color.rgb(13, 13, 15);
+    }
+
+    /** Installed in the last 12 hours and not opened yet (never Melancholy itself), with the dot switched on. */
+    private boolean isNewApp(int index) {
+        return mSettings.getBoolean(Settings.KEY_SHOW_NEW_APP_TAG)
+                && mApps.get(index).getInstallDate() >= (System.currentTimeMillis() - Settings.SHOW_NEW_APP_TAG_DURATION)
+                && !getContext().getPackageName().equals(mApps.get(index).getPackageName().toString())
+                && AppPersistent.getAppOpenCount(
+                mApps.get(index).getPackageName().toString(), mApps.get(index).getName().toString()) == 0;
+    }
+
+    /** The radius the new-app dot sits on when the app wears a ring: the white ring (or dots), else the gold mark. */
+    private float newDotRingRadius(RectF rect, int index) {
+        float r = rect.width() / 2f;
+        if (haloIntensity(index) > 0f) return mHaloStyle == 3 ? r * 1.22f : r * 1.30f;
+        if (hasFavMark(index)) return rect.width() * 0.77f;
+        return 0f;
+    }
+
+    private float haloIntensity(int index) {
+        if (!mUsageRingsEnabled || index < 0 || index >= mIdentifiers.length) {
+            return 0f;
         }
-        CharSequence label = android.text.TextUtils.ellipsize(mApps.get(index).getLabel(), mPaintGridName,
-                Math.max(1f, mGridCellWidth - LensCalculator.convertDpToPixel(4f, getContext())),
-                android.text.TextUtils.TruncateAt.END);
-        canvas.drawText(label, 0, label.length(), rect.centerX(),
-                rect.bottom + LensCalculator.convertDpToPixel(11f, getContext()), mPaintGridName);
+        return mHaloFromSystem
+                ? nickrout.lenslauncher.util.SystemUsage.intensity(mApps.get(index).getPackageName().toString())
+                : UsageTracker.haloIntensity(mIdentifiers[index]);
+    }
+
+    private boolean hasFavMark(int index) {
+        return mFavMark != Settings.FAV_MARK_OFF && index >= 0 && index < mFavourite.length && mFavourite[index];
+    }
+
+    /**
+     * How far from the icon's centre its rings reach (the gold mark, then the white ring or dots), or just the icon's
+     * edge. Whatever sits under or around an icon (its name, the new-app dot, the search highlight) starts outside this.
+     */
+    private float outerReach(RectF rect, int index) {
+        float w = rect.width(), r = w / 2f;
+        if (hasFavMark(index)) {
+            float stroke = Math.max(LensCalculator.convertDpToPixel(1.2f, getContext()), w * 0.035f);
+            return w * 0.77f + stroke * (mFavMark == 3 ? 2.5f : 0.5f);
+        }
+        if (haloIntensity(index) > 0f) {
+            return mHaloStyle == 3 ? r * 1.22f + Math.max(LensCalculator.convertDpToPixel(1.0f, getContext()), r * 0.08f)
+                    : r * 1.30f + LensCalculator.convertDpToPixel(1.2f, getContext());
+        }
+        return r;
     }
 
     // White ring around apps used a lot in the last 14 days; brighter = more opens.
     private void drawUsageHalo(Canvas canvas, RectF rect, int index) {
-        if (!mUsageRingsEnabled || index >= mIdentifiers.length) {
-            return;
-        }
-        float intensity = mHaloFromSystem
-                ? nickrout.lenslauncher.util.SystemUsage.intensity(mApps.get(index).getPackageName().toString())
-                : UsageTracker.haloIntensity(mIdentifiers[index]);
+        float intensity = haloIntensity(index);
         if (intensity <= 0f) {
             return;
         }
@@ -2155,7 +2229,7 @@ public class LensView extends View implements GridAccessibility.Host {
         boolean glow = mHaloStyle == 0 || mHaloStyle == 2;
         float radius = mHaloStyle == 3 ? r + r * 0.28f : r + r * 0.30f;
         if (mHaloStyle == 3) {
-            radius = r * 1.08f; // plain: a thin ring hugging the icon (docs/mockups/white-ring-plain.png)
+            radius = r * 1.22f; // dots: in the band the Gap look uses, clear of the icon's edge
         }
         if (gap) {
             float gapW = r * 0.22f;
@@ -2179,12 +2253,33 @@ public class LensView extends View implements GridAccessibility.Host {
             canvas.drawCircle(cx, cy, radius, mPaintHaloGlow);
         }
         mPaintHalo.setAlpha((int) (255f * alpha));
-        float width = mPaintHalo.getStrokeWidth();
         if (mHaloStyle == 3) {
-            mPaintHalo.setStrokeWidth(width * 0.8f);
+            // dots: a ring of small white dots around the icon
+            Paint.Style was = mPaintHalo.getStyle();
+            mPaintHalo.setStyle(Paint.Style.FILL);
+            // twenty-two small dots with clear gaps, big enough not to blend into the icon
+            float dot = Math.max(LensCalculator.convertDpToPixel(1.0f, getContext()), r * 0.08f);
+            // the orange notification dot sits on this ring: leave the dots under it out, with a little room
+            boolean badge = NotificationDots.has(mApps.get(index).getPackageName().toString());
+            float br = Math.max(LensCalculator.convertDpToPixel(3f, getContext()), rect.width() * 0.12f);
+            float bx = rect.right - br * 0.6f, by = rect.top + br * 0.6f;
+            float clear = br + LensCalculator.convertDpToPixel(1.5f, getContext()) + dot * 1.6f;
+            boolean newOnRing = isNewApp(index) && !letterUnder(index);
+            for (int i = 0; i < 22; i++) {
+                double a = Math.PI * 2 * i / 22 - Math.PI / 2;
+                float x = cx + (float) Math.cos(a) * radius, y = cy + (float) Math.sin(a) * radius;
+                if (badge && Math.hypot(x - bx, y - by) < clear) {
+                    continue;
+                }
+                if (i == 11 && newOnRing) {
+                    continue; // the bottom dot: the orange new-app dot sits here
+                }
+                canvas.drawCircle(x, y, dot, mPaintHalo);
+            }
+            mPaintHalo.setStyle(was);
+            return;
         }
         canvas.drawCircle(cx, cy, radius, mPaintHalo);
-        mPaintHalo.setStrokeWidth(width);
     }
 
     private void drawCircle(Canvas canvas, RectF rect) {
@@ -2216,12 +2311,22 @@ public class LensView extends View implements GridAccessibility.Host {
             canvas.drawCircle(rect.centerX() + lw / 2f + mPaintLetter.getTextSize() * 0.14f + r, glyphMid + half - r, r, mPaintNewAppTag);
             return;
         }
-        {
-            canvas.drawCircle(rect.centerX(),
-                    rect.bottom + getResources().getDimension(R.dimen.margin_new_app_tag),
-                    getResources().getDimension(R.dimen.radius_new_app_tag),
-                    mPaintNewAppTag);
+        float rr = getResources().getDimension(R.dimen.radius_new_app_tag);
+        float ring = newDotRingRadius(rect, index);
+        if (ring > 0f) {
+            // the app wears a ring: the dot sits on it at the bottom, outlined like the notification dot, so it never
+            // reaches into the row below
+            float y = rect.centerY() + ring;
+            if (mPaintNotifRing == null) {
+                mPaintNotifRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+                mPaintNotifRing.setColor(Color.rgb(13, 13, 15));
+            }
+            mPaintNotifRing.setColor(dotOutline());
+            canvas.drawCircle(rect.centerX(), y, rr + LensCalculator.convertDpToPixel(1.5f, getContext()), mPaintNotifRing);
+            canvas.drawCircle(rect.centerX(), y, rr, mPaintNewAppTag);
+            return;
         }
+        canvas.drawCircle(rect.centerX(), rect.bottom + getResources().getDimension(R.dimen.margin_new_app_tag), rr, mPaintNewAppTag);
     }
 
     private void performHoverVibration() {

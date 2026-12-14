@@ -25,7 +25,6 @@
     <string name="app_list_unpin">Remove from favourites</string>
     <string name="app_list_info">App info</string>
     <string name="app_list_uninstall">Uninstall</string>
-    <string name="setting_app_names">App names on grid\nA small name under every icon, for apps that are hard to tell apart</string>
     <string name="lens_release_to_cancel">✕  Release to cancel</string>
     <string name="setting_joystick_style">Joystick look</string>
     <string name="setting_joystick_speed">Joystick speed</string>
@@ -136,7 +135,7 @@
         <item>Gap and glow: dark band, white ring, soft glow</item>
         <item>Gap: dark band and a white ring</item>
         <item>Glow: white ring with a soft glow</item>
-        <item>Plain: a thin white ring hugging the icon</item>
+        <item>Dots: a ring of white dots around the icon</item>
     </string-array>
     <string name="setting_bottom_layout">Bottom bar layout</string>
     <string name="setting_magnet">Magnetic cursor\nWhen you move the joystick slowly, the cursor is pulled gently onto the nearest app</string>

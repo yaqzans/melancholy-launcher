@@ -17,6 +17,13 @@ Android 5 or newer. The download starts straight away.</p>
 <img src="screenshots/app-list.png" width="200" alt="All apps, A to Z: swipe the line left">
 </p>
 
+<p align="center">
+<img src="screenshots/rings.png" width="200" alt="Two rings: gold for the apps you star, white for the ones you use">
+<img src="screenshots/focus.png" width="200" alt="Focus hours: a pause before the apps that pull you in">
+<img src="screenshots/focus-code.png" width="200" alt="Or lock them with a code, with breaks and a slow way out">
+<img src="screenshots/limits.png" width="200" alt="Time limits: a time a day or a week for any app">
+</p>
+
 ## Install
 
 1. Tap [Download the app](https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk) on your phone.
@@ -64,7 +71,8 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Clock: tap the time for alarms, the date for your calendar, the weather for your weather app, the next event to
   open it. Hold any of them for settings.
 - Under the date: your next event, next alarm, battery or a second time zone, and the weather beside it.
-- Soft usage rings around the apps you use most (gap and glow, gap, glow, or a plain ring that hugs the icon), notification dots, a dot on new apps.
+- A white ring around the apps you use most, brighter the more you use them: a plain ring with a gap (the default),
+  with a glow too, a glow alone, or a ring of dots. Notification dots and a dot on new apps never cover the rings.
 - Focus hours: during the hours you set, your chosen apps stop at a pause before they open. How strict is up to you:
   Soft (hold 3 seconds to open anyway), Firm (a longer hold each time, and their notifications wait until focus ends)
   or Strict (they need a 4 digit code). Breaks of 5 to 20 minutes, with a nudge to spend them away from the screen,

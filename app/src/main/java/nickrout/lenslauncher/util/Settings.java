@@ -36,7 +36,7 @@ public class Settings {
     public static final int DEFAULT_JOYSTICK_STYLE = 0; // JoystickView.Style.HAIRLINE
     public static final int DEFAULT_PAD_STYLE = 0;      // GesturePadView.Style.HAIRLINE
     public static final int DEFAULT_JOYSTICK_SPEED = 1; // 0 slow (2x), 1 normal (3x), 2 fast (4x)
-    public static final int DEFAULT_HALO_STYLE = 0;     // 0 gap + glow, 1 gap, 2 glow, 3 plain
+    public static final int DEFAULT_HALO_STYLE = 1;     // 0 gap + glow, 1 gap (default: a plain line, no glow), 2 glow, 3 dots
     public static final int DEFAULT_BOTTOM_LAYOUT = 0;  // 0 separate controls, 1 split zones
     public static final int DEFAULT_HALO_SOURCE = 0;    // 0 opens from Pollex, 1 Android screen time (usage access)
     public static final boolean DEFAULT_MAGNIFIER_DOT = false;

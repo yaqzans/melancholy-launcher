@@ -87,8 +87,6 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
     @BindView(R.id.switch_show_new_app_tag)
     SwitchCompat mShowNewAppTag;
 
-    @BindView(R.id.switch_app_names)
-    SwitchCompat mAppNames;
 
     @BindView(R.id.switch_show_clock)
     SwitchCompat mShowClock;
@@ -860,12 +858,6 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                 mLetterSize.setProgress(Settings.DEFAULT_LETTER_SIZE - 1);
             }
         });
-        mAppNames.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                mSettings.save(Settings.KEY_APP_NAMES, isChecked);
-            }
-        });
         mShowClock.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
@@ -1033,7 +1025,6 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         mShowTouchSelection.setChecked(mSettings.getBoolean(Settings.KEY_SHOW_TOUCH_SELECTION));
         mUsageRings.setChecked(mSettings.getBoolean(Settings.KEY_USAGE_RINGS));
         mShowClock.setChecked(mSettings.getBoolean(Settings.KEY_SHOW_CLOCK));
-        mAppNames.setChecked(mSettings.getBoolean(Settings.KEY_APP_NAMES));
         mJoystick.setChecked(mSettings.getBoolean(Settings.KEY_JOYSTICK));
         mNotificationDots.setChecked(mSettings.getBoolean(Settings.KEY_NOTIFICATION_DOTS));
         mFlickCancel.setChecked(mSettings.getBoolean(Settings.KEY_FLICK_CANCEL));
@@ -1732,7 +1723,6 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         mSettings.save(Settings.KEY_SHOW_NEW_APP_TAG, Settings.DEFAULT_SHOW_NEW_APP_TAG);
         mSettings.save(Settings.KEY_USAGE_RINGS, Settings.DEFAULT_USAGE_RINGS);
         mSettings.save(Settings.KEY_SHOW_CLOCK, Settings.DEFAULT_SHOW_CLOCK);
-        mSettings.save(Settings.KEY_APP_NAMES, Settings.DEFAULT_APP_NAMES);
         mSettings.save(Settings.KEY_JOYSTICK, Settings.DEFAULT_JOYSTICK);
         mSettings.save(Settings.KEY_JOYSTICK_STYLE, Settings.DEFAULT_JOYSTICK_STYLE);
         mSettings.save(Settings.KEY_HALO_STYLE, Settings.DEFAULT_HALO_STYLE);
