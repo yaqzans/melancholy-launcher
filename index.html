@@ -87,7 +87,7 @@ footer a{color:var(--sub)}
       <div class="tags"><span>FREE</span><span>NO ADS</span><span>NO ACCOUNTS</span><span>NO TRACKING</span></div>
     </div>
     <div class="video">
-      <video id="v" src="promo.mp4" poster="poster.png" autoplay muted loop playsinline></video>
+      <video id="v" src="promo.mp4" poster="poster.png" loop playsinline></video>
       <button id="snd" type="button">Sound on</button>
     </div>
   </header>
@@ -200,8 +200,21 @@ footer a{color:var(--sub)}
   </footer>
 </div>
 <script>
+// Sound on by default where the browser allows it. Most browsers block sound until the visitor interacts with the
+// page, so then it starts muted and the sound comes on with the first tap, click or key press anywhere.
 const v = document.getElementById('v'), b = document.getElementById('snd');
-b.onclick = () => { v.muted = !v.muted; if (!v.muted) { v.currentTime = 0; v.play(); } b.textContent = v.muted ? 'Sound on' : 'Sound off'; };
+const label = () => { b.textContent = v.muted ? 'Sound on' : 'Sound off'; };
+v.muted = false;
+v.play().then(label).catch(() => {
+  v.muted = true; v.play(); label();
+  const wake = (e) => {
+    if (e.target === b) return; // the button handles itself
+    v.muted = false; v.play(); label();
+    ['pointerdown', 'keydown', 'touchstart'].forEach(t => removeEventListener(t, wake, true));
+  };
+  ['pointerdown', 'keydown', 'touchstart'].forEach(t => addEventListener(t, wake, true));
+});
+b.onclick = () => { v.muted = !v.muted; if (!v.muted) v.play(); label(); };
 </script>
 </body>
 </html>
