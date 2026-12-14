@@ -142,6 +142,20 @@
             android:textColor="@color/homeClockDate"
             android:textSize="13sp"
             android:visibility="gone"/>
+
+        <!-- focus hours running: "Focus · until 11:00 pm", in the accent -->
+        <TextView
+            android:id="@+id/clock_home_focus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:fontFamily="sans-serif"
+            android:letterSpacing="0.03"
+            android:shadowColor="#66000000"
+            android:shadowRadius="6"
+            android:textColor="@color/brandAccent"
+            android:textSize="12sp"
+            android:visibility="gone"/>
         </LinearLayout>
     </LinearLayout>
 

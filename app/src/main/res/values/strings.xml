@@ -3,7 +3,7 @@
     <!-- App & Activity Strings -->
     <string name="app_name">Melancholy Launcher</string>
     <string name="setting_joystick">Joystick\nDrag the knob in the corner to move the magnifier across the whole grid, let go to open. For one-handed use</string>
-    <string name="accessibility_description">Lets Melancholy Launcher lock the screen and pull down notifications when you swipe on its gesture pad. Melancholy Launcher does not read anything on your screen.</string>
+    <string name="accessibility_description">Lets Melancholy Launcher lock the screen and pull down notifications when you swipe on its gesture pad, and, during focus hours set to Firm or Strict, notice when a focus app opens so it can pause it. It only learns which app opened. Melancholy Launcher does not read anything on your screen.</string>
     <string name="pad_app_list">App list</string>
     <string name="pad_widgets">Widgets</string>
     <string name="pad_notifications">Notifications</string>
@@ -200,10 +200,132 @@
         <item>Next event</item>
     </string-array>
     <string name="settings_group_focus">Focus hours</string>
-    <string name="setting_focus">Focus hours\nThe apps you choose fade out of home during these hours. They still open if you go for them</string>
+    <string name="setting_focus">Focus hours\nThe apps you choose step back during these hours: a pause before they open, or your code</string>
     <string name="setting_focus_from">From</string>
     <string name="setting_focus_until">Until</string>
-    <string name="setting_focus_apps">Apps that fade</string>
+    <string name="setting_focus_apps">Focus apps</string>
+    <string name="setting_focus_strength">How strict</string>
+    <string-array name="focus_strengths">
+        <item>Soft: a pause, hold 3 seconds to open anyway</item>
+        <item>Firm: a longer pause each time, and their notifications wait until focus ends</item>
+        <item>Strict: they need your focus code, and so do these settings during focus</item>
+    </string-array>
+    <string name="setting_focus_hide">Hide them from home\nDuring focus they leave home instead of fading. The app list still has them</string>
+    <string name="setting_focus_code">Focus code</string>
+    <string name="setting_focus_code_set">Set. Tap to change it</string>
+    <string name="setting_focus_code_none">Not set: tap to choose 4 digits</string>
+    <string name="focus_code_title">Choose a 4 digit focus code</string>
+    <string name="focus_code_hint">You can give it to a friend if you don\'t trust yourself</string>
+    <string name="focus_code_again">Type it again</string>
+    <string name="focus_code_mismatch">The codes did not match. Try again</string>
+    <string name="focus_code_enter">Enter your focus code</string>
+    <string name="focus_code_wrong">Wrong code</string>
+    <string name="focus_code_wait">Too many tries. Wait %1$d s</string>
+    <string name="focus_locked">Focus is on until %1$s\nEnter your focus code to change these</string>
+    <string name="focus_notif_title">Hold their notifications until focus ends</string>
+    <string name="focus_notif_body">To keep %1$s quiet during focus, Android needs to let Melancholy Launcher see notifications. It only snoozes the apps you chose, and nothing ever leaves your phone. They all come back when focus ends.</string>
+    <string name="focus_notif_open">Open notification access</string>
+    <string name="focus_watch_title">Catch them everywhere</string>
+    <string name="focus_watch_body">Turn on Melancholy Launcher in Accessibility and the pause also shows when a focus app opens from a notification, the recent apps screen or a link. It only learns which app opened, never what is on screen.</string>
+    <string name="focus_watch_open">Open Accessibility</string>
+    <string name="focus_not_now">Not now</string>
+    <string name="focus_line">Focus · until %1$s</string>
+    <string name="focus_pause_title">You\'re in focus until %1$s</string>
+    <string name="focus_pause_locked">%1$s is locked until %2$s</string>
+    <string name="focus_pause_sub">%1$s will still be here later.</string>
+    <string name="focus_pause_code_hint">Enter your focus code to open it</string>
+    <string name="focus_pause_back">Back to home</string>
+    <string name="focus_pause_hold">Hold to open anyway · %1$d s</string>
+    <string name="focus_pause_locked_short">Locked until %1$s</string>
+    <string name="focus_pause_code_for">Enter your focus code to open %1$s</string>
+    <string name="focus_break_over">Break\'s over</string>
+    <string name="focus_break_over_sub">Back to focus until %1$s.</string>
+    <string name="focus_break_take">Take a %1$d min break</string>
+    <string name="focus_break_take_left">Take a %1$d min break · %2$d left</string>
+    <string name="focus_break_minutes">minutes, from when you start</string>
+    <string name="focus_break_title">A short break?</string>
+    <string name="focus_break_sub">Breaks work best away from the screen. Pick one, or spend it on %1$s.</string>
+    <string-array name="focus_break_ideas">
+        <item>🚶 Walk around|Enjoy the walk</item>
+        <item>💧 Drink water|Have a glass of water</item>
+        <item>🙆 Stretch|Have a good stretch</item>
+        <item>📖 Read a page|Enjoy the read</item>
+    </string-array>
+    <string name="focus_break_start">Start break, phone down</string>
+    <string name="focus_break_started">Break started. %1$s.</string>
+    <string name="focus_break_enjoy">Enjoy it</string>
+    <string name="focus_break_spend">Spend it on %1$s</string>
+    <string name="focus_break_back">Back to focus</string>
+    <plurals name="focus_break_line">
+        <item quantity="one">Break · %d min left</item>
+        <item quantity="other">Break · %d min left</item>
+    </plurals>
+    <string name="focus_emergency_link">Emergency? Unlock without the code</string>
+    <string name="focus_emergency_title">Emergency unlock</string>
+    <string name="focus_emergency_sub">Stay on this screen for a minute. Then type the line below and focus turns off until %1$s.</string>
+    <string name="focus_emergency_phrase">I am ending my focus early</string>
+    <string name="focus_emergency_unlock">Unlock</string>
+    <string name="focus_emergency_cancel">Never mind, back to home</string>
+    <string name="focus_code_delete">Delete</string>
+    <string name="limit_minutes">%1$d min</string>
+    <string name="limit_hours">%1$d h</string>
+    <string name="limit_hours_minutes">%1$d h %2$d min</string>
+    <string name="limit_reached_title">That\'s your %1$s of %2$s today</string>
+    <string name="limit_reached_sub">It opens again tomorrow.</string>
+    <string name="limit_reached_code">It opens again tomorrow. Your focus code gives 5 more minutes.</string>
+    <string name="limit_reached_title_week">That\'s your %1$s of %2$s this week</string>
+    <string name="limit_reached_sub_week">It opens again on Monday.</string>
+    <string name="limit_reached_code_week">It opens again on Monday. Your focus code gives 5 more minutes.</string>
+    <string name="limit_more">Hold for 5 more minutes · %1$d s</string>
+    <string name="limit_more_once">5 more minutes, once today · %1$d s</string>
+    <string name="setting_focus_break_len">Break length</string>
+    <string-array name="focus_break_lens">
+        <item>5 minutes</item>
+        <item>10 minutes</item>
+        <item>15 minutes</item>
+        <item>20 minutes</item>
+    </string-array>
+    <string name="setting_focus_breaks">Breaks per focus</string>
+    <string-array name="focus_breaks_counts">
+        <item>No breaks</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>As many as you like</item>
+    </string-array>
+    <string name="settings_group_limits">Time limits</string>
+    <string name="limits_explain">A time a day or a week for any app. When it is used up, the app pauses until tomorrow (or Monday, for a week), focus hours or not. How strict (under Focus hours) applies here too.</string>
+    <string name="limit_add">Add a limit</string>
+    <string name="limit_add_sub">Pick an app and a time a day or a week</string>
+    <string name="limit_row">%1$s a day · %2$s used today</string>
+    <string name="limit_row_up">%1$s a day · used up</string>
+    <string name="limit_row_plain">%1$s a day</string>
+    <string name="limit_row_week">%1$s a week · %2$s used this week</string>
+    <string name="limit_row_up_week">%1$s a week · used up until Monday</string>
+    <string name="limit_row_plain_week">%1$s a week</string>
+    <string name="limit_pick_app">Which app?</string>
+    <string name="limit_pick_time">Time limit for %1$s</string>
+    <string-array name="limit_choices">
+        <item>15 minutes a day</item>
+        <item>30 minutes a day</item>
+        <item>45 minutes a day</item>
+        <item>1 hour a day</item>
+        <item>1 hour 30 minutes a day</item>
+        <item>2 hours a day</item>
+        <item>3 hours a day</item>
+        <item>2 hours a week</item>
+        <item>3 hours a week</item>
+        <item>5 hours a week</item>
+        <item>7 hours a week</item>
+        <item>10 hours a week</item>
+        <item>14 hours a week</item>
+        <item>No limit</item>
+    </string-array>
+    <string name="limit_needs_access">Daily limits need Usage access to see how long each app was open. Allow Melancholy Launcher, then come back</string>
+    <plurals name="focus_pause_opens">
+        <item quantity="one">Opened once this focus. Hold for %2$d s this time.</item>
+        <item quantity="other">Opened %1$d times this focus. Hold for %2$d s this time.</item>
+    </plurals>
     <string name="setting_focus_apps_none">None yet: tap to choose</string>
     <string name="setting_focus_row_size">Focus row icon size</string>
     <string name="setting_focus_row_count">Apps in the focus row</string>
@@ -235,6 +357,7 @@
         <item>Gold ring: a fine circle around each favourite</item>
         <item>Gold arc: a short curve over the top</item>
         <item>Gold dashes: a dashed circle around it</item>
+        <item>Gold glow: a soft golden halo with a fine ring</item>
         <item>Off: favourites look like any other app</item>
     </string-array>
     <string-array name="focus_row_counts">

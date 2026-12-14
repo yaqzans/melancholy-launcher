@@ -5,10 +5,10 @@
 <p align="center">A quiet Android home screen made for one thumb.<br>
 Every app on one screen, a magnifier to pick them, and nothing you did not ask for.</p>
 
-<p align="center"><a href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk"><b>Download the app (APK, 5.4 MB)</b></a><br>
+<p align="center"><a href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk"><b>Download the app (APK, 5.5 MB)</b></a><br>
 Android 5 or newer. The download starts straight away.</p>
 
-<p align="center"><img src="screenshots/demo.webp" width="360" alt="Demo: every app on one screen, usage rings and notification dots, the magnifier, the joystick, the gesture line, switching hands and letters"></p>
+<p align="center"><img src="screenshots/demo.webp" width="360" alt="Demo: every app on one screen, the magnifier, the joystick, the gesture line, gold and white rings, focus hours that pause or lock apps, the four home styles, light and dark, switching hands, letters and free mode"></p>
 
 <p align="center">
 <img src="screenshots/home.png" width="200" alt="One screen: every app, one move away">
@@ -60,12 +60,16 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 
 **Home**
 - Four styles: Classic, Tray, Editorial and Focus row (3 to 6 favourites above the bar).
-- Favourites: a gold ring, arc or dashes around the apps you mark (hold an app in the app list).
+- Favourites: a gold ring, arc, dashes or glow around the apps you mark (hold an app in the app list).
 - Clock: tap the time for alarms, the date for your calendar, the weather for your weather app, the next event to
   open it. Hold any of them for settings.
 - Under the date: your next event, next alarm, battery or a second time zone, and the weather beside it.
 - Soft usage rings around the apps you use most, notification dots, a dot on new apps.
-- Focus hours: chosen apps fade out during the hours you set. They still open; it is a nudge, not a lock.
+- Focus hours: during the hours you set, your chosen apps stop at a pause before they open. How strict is up to you:
+  Soft (hold 3 seconds to open anyway), Firm (a longer hold each time, and their notifications wait until focus ends)
+  or Strict (they need a 4 digit code). Breaks of 5 to 20 minutes, with a nudge to spend them away from the screen,
+  and a slow emergency unlock for Strict. They can fade on home or leave it during focus.
+- Time limits: a time a day or a week for any app. When it is used up, the app pauses until tomorrow (or Monday).
 - Light or dark, an accent colour, original or monochrome icons.
 
 **App list**
@@ -100,8 +104,8 @@ account. Each permission is optional and only asked for when you switch on the f
 | Permission | Used for |
 |---|---|
 | Usage access | Usage rings from your phone's screen time, and the Today card |
-| Notification access | Dots on apps with notifications waiting. Nothing is read aloud or stored |
-| Accessibility | Lets the gesture line lock the phone and open notifications. It reads nothing on screen |
+| Notification access | Dots on apps with notifications waiting, and holding back focus apps' notifications until focus ends (Firm and Strict). Nothing is read aloud or stored |
+| Accessibility | Lets the gesture line lock the phone and open notifications, and (Firm, Strict and time limits) notices which app comes to the front so the pause can catch it. It reads nothing on screen |
 | Calendar | Your next event under the date, and the calendar card |
 | Rough location | The weather beside the date |
 | Query all packages | Every launcher needs it to list your apps |

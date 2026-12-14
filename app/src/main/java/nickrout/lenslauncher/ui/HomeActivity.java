@@ -69,6 +69,8 @@ public class HomeActivity extends BaseActivity implements Observer {
     @BindView(R.id.clock_home_extra)
     TextView mClockExtra;
 
+    @BindView(R.id.clock_home_focus)
+    TextView mClockFocus;
     @BindView(R.id.clock_home_zone)
     android.widget.TextClock mClockZone;
 
@@ -1159,6 +1161,94 @@ public class HomeActivity extends BaseActivity implements Observer {
         if (mApps == null || mApps.isEmpty()) {
             ((LensLauncherApplication) getApplication()).reloadIfEmpty();
         }
+        nickrout.lenslauncher.util.FocusHours.clearPasses(); // back home: "open anyway" passes end
+        applyFocus();
+    }
+
+    // ---- focus hours: the line under the clock, focus apps off home (Hide them from home), the app-switch watch
+    private String mFocusHiddenApplied = "";
+    private boolean mFocusWindowWas = false;
+    private final Runnable mFocusTick = new Runnable() {
+        @Override
+        public void run() {
+            applyFocus();
+        }
+    };
+
+    /** The focus line rises in when focus starts and fades out when it ends, instead of popping. */
+    private void showFocusLine(boolean show) {
+        boolean shown = mClockFocus.getVisibility() == View.VISIBLE && mClockFocus.getTag() == null;
+        if (show == shown) return;
+        mClockFocus.animate().cancel();
+        if (show) {
+            mClockFocus.setTag(null);
+            mClockFocus.setVisibility(View.VISIBLE);
+            mClockFocus.setAlpha(0f);
+            mClockFocus.setTranslationY(8 * getResources().getDisplayMetrics().density);
+            mClockFocus.animate().alpha(1f).translationY(0f).setStartDelay(150).setDuration(420)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f)).start();
+        } else {
+            mClockFocus.setTag("going");
+            mClockFocus.animate().alpha(0f).setStartDelay(0).setDuration(300).withEndAction(new Runnable() {
+                @Override
+                public void run() {
+                    mClockFocus.setVisibility(View.GONE);
+                    mClockFocus.setTag(null);
+                }
+            }).start();
+        }
+    }
+
+    private void applyFocus() {
+        boolean running = nickrout.lenslauncher.util.FocusHours.running(mSettings);
+        boolean inWindow = nickrout.lenslauncher.util.FocusHours.inWindow(mSettings);
+        if (inWindow != mFocusWindowWas) {
+            mFocusWindowWas = inWindow;
+            nickrout.lenslauncher.util.FocusHours.clearAllPasses(); // no "open anyway" carries into or out of a focus
+        }
+        boolean onBreak = nickrout.lenslauncher.util.FocusHours.inWindow(mSettings)
+                && nickrout.lenslauncher.util.FocusHours.onBreak(mSettings);
+        showFocusLine(running || onBreak);
+        if (running) {
+            mClockFocus.setText(getString(R.string.focus_line, nickrout.lenslauncher.util.FocusHours.endText(this)));
+            nickrout.lenslauncher.util.PollexNotificationListener.holdNow();
+        } else if (onBreak) {
+            long left = nickrout.lenslauncher.util.FocusHours.breakMsLeft(mSettings);
+            int mins = (int) Math.max(1, (left + 59_999L) / 60_000L);
+            mClockFocus.setText(getResources().getQuantityString(R.plurals.focus_break_line, mins, mins));
+        }
+        // daily limits: work out which are used up (off the main thread), then redraw so they fade
+        {
+            final android.content.Context app = getApplicationContext();
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    nickrout.lenslauncher.util.FocusHours.refreshUsedUp(app);
+                    mLensView.postInvalidate();
+                }
+            }).start();
+        }
+        nickrout.lenslauncher.background.PollexAccessibilityService.refreshWatch();
+        java.util.Set<String> hidden = nickrout.lenslauncher.util.FocusHours.hiddenNow(mSettings);
+        String key = hidden == null ? "" : hidden.toString();
+        if (!key.equals(mFocusHiddenApplied) && AppsSingleton.getInstance().getApps() != null) {
+            mFocusHiddenApplied = key;
+            assignApps(AppsSingleton.getInstance().getApps(), AppsSingleton.getInstance().getAppIcons());
+        }
+        mClockFocus.removeCallbacks(mFocusTick);
+        long wait = nickrout.lenslauncher.util.FocusHours.msToNextChange(mSettings);
+        if (onBreak) {
+            // the break line counts down by the minute, and the fade comes back when the break ends
+            long left = nickrout.lenslauncher.util.FocusHours.breakMsLeft(mSettings);
+            long tick = left % 60_000L == 0 ? 60_000L : left % 60_000L;
+            wait = wait > 0 ? Math.min(wait, tick + 200L) : tick + 200L;
+        }
+        if (wait > 0) {
+            mClockFocus.postDelayed(mFocusTick, wait);
+        }
+        if (onBreak || running) {
+            mLensView.invalidate();
+        }
     }
 
     /**
@@ -1209,9 +1299,12 @@ public class HomeActivity extends BaseActivity implements Observer {
     }
 
     private void removeHiddenApps() {
+        java.util.Set<String> focusHidden = nickrout.lenslauncher.util.FocusHours.hiddenNow(mSettings);
+        mFocusHiddenApplied = focusHidden == null ? "" : focusHidden.toString();
         for (int i = 0; i < mApps.size(); i++) {
             if (!AppPersistent.getAppVisibility(
-                    mApps.get(i).getPackageName().toString(), mApps.get(i).getName().toString())) {
+                    mApps.get(i).getPackageName().toString(), mApps.get(i).getName().toString())
+                    || (focusHidden != null && focusHidden.contains(mApps.get(i).getPackageName().toString()))) {
                 mApps.remove(i);
                 mAppIcons.remove(i);
                 i--;

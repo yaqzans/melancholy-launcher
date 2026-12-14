@@ -125,6 +125,14 @@ public class AppUtil {
     // Launch apps, for launcher :-P
     public static void launchComponent(Context context, String packageName, String name, View view, Rect bounds) {
         if (packageName != null && name != null) {
+            // focus hours: a focus app stops at the pause screen first
+            if (FocusHours.blocks(context, packageName)) {
+                context.startActivity(new Intent(context, nickrout.lenslauncher.ui.FocusPauseActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(nickrout.lenslauncher.ui.FocusPauseActivity.EXTRA_PACKAGE, packageName)
+                        .putExtra(nickrout.lenslauncher.ui.FocusPauseActivity.EXTRA_NAME, name));
+                return;
+            }
             Intent componentIntent = new Intent();
             componentIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             componentIntent.setComponent(new ComponentName(packageName, name));

@@ -92,6 +92,21 @@ object SystemUsage {
         return range(context, midnight(0), System.currentTimeMillis())
     }
 
+    /** Screen time per app (ms) since this week began (Monday, local midnight); for weekly limits. Off the main thread. */
+    @JvmStatic
+    fun thisWeek(context: Context): Map<String, Long> {
+        if (!hasAccess(context)) return emptyMap()
+        return range(context, weekStart(), System.currentTimeMillis())
+    }
+
+    /** Local midnight at the start of this week (Monday). */
+    @JvmStatic
+    fun weekStart(): Long {
+        val c = java.util.Calendar.getInstance()
+        val back = Math.floorMod(c.get(java.util.Calendar.DAY_OF_WEEK) - java.util.Calendar.MONDAY, 7)
+        return midnight(-back)
+    }
+
     /**
      * Total screen time for each of the last 7 days (ms), oldest first, today last (today so far). Call off the main
      * thread.
@@ -107,6 +122,29 @@ object SystemUsage {
             out[i] = range(context, from, to).values.sum()
         }
         return out
+    }
+
+    /**
+     * The app on screen right now, from the last 15 minutes of activity events (null if unknown or nothing).
+     * Used by the focus watch, which can miss a return to an app (no window event when a dialog over it closes).
+     */
+    @JvmStatic
+    fun foreground(context: Context): String? {
+        if (!hasAccess(context)) return null
+        val now = System.currentTimeMillis()
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val events = usm.queryEvents(now - 15 * 60_000L, now) ?: return null
+        val e = android.app.usage.UsageEvents.Event()
+        var top: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            when (e.eventType) {
+                1 -> top = e.packageName // ACTIVITY_RESUMED
+                2 -> if (e.packageName == top) top = null // ACTIVITY_PAUSED
+                16, 17 -> top = null // screen off, keyguard
+            }
+        }
+        return top
     }
 
     // local midnight, [daysFromToday] days away (0 = today, -1 = yesterday)

@@ -99,7 +99,10 @@ public class Settings {
     public static final String KEY_JOYSTICK_SPEED = "joystick_speed";
     public static final String KEY_WALKTHROUGH_DONE = "walkthrough_done";
     public static final String KEY_HALO_STYLE = "halo_style";
-    public static final String KEY_FAV_MARK = "favourite_mark"; // 0 gold ring, 1 gold arc, 2 gold dashes, 3 off
+    // 0 gold ring, 1 gold arc, 2 gold dashes, 3 gold glow, 4 off. A new key: the old "favourite_mark" had 3 = off,
+    // and is carried over once (see sharedPreferences()), so nobody's Off turns into the new glow.
+    public static final String KEY_FAV_MARK = "favourite_mark_v2";
+    public static final int FAV_MARK_OFF = 4;
     public static final String KEY_FREE_MODE = "free_mode"; // own order and groups instead of a sort
     public static final boolean DEFAULT_FREE_MODE = false;
     public static final int DEFAULT_FAV_MARK = 0;
@@ -121,6 +124,16 @@ public class Settings {
     public static final String KEY_FOCUS_END = "focus_end";
     public static final int DEFAULT_FOCUS_END = 17 * 60;
     public static final String KEY_FOCUS_APPS = "focus_apps"; // package names, comma separated
+    public static final String KEY_FOCUS_STRENGTH = "focus_strength"; // 0 soft (pause), 1 firm (longer pause, notifications wait), 2 strict (code)
+    public static final int DEFAULT_FOCUS_STRENGTH = 0;
+    public static final String KEY_FOCUS_HIDE = "focus_hide"; // 1: focus apps leave home during focus, 0: they fade
+    public static final int DEFAULT_FOCUS_HIDE = 0;
+    public static final String KEY_FOCUS_CODE = "focus_code"; // salted SHA-256 of the focus code, "" when none
+    public static final String KEY_FOCUS_BREAK_LEN = "focus_break_len"; // 0..3 = 5, 10, 15, 20 minutes
+    public static final int DEFAULT_FOCUS_BREAK_LEN = 0;
+    public static final String KEY_FOCUS_BREAKS = "focus_breaks"; // 0..4 = none, 1, 2, 3, as many as you like
+    public static final int DEFAULT_FOCUS_BREAKS = 2;
+    public static final String KEY_DAILY_LIMITS = "daily_limits"; // "package=minutes,package=minutes"
     public static final boolean DEFAULT_MAGNET = false; // off: Shamvi found it "funky"; on for those who want it
     public static final String KEY_MAGNET_STRENGTH = "magnet_strength"; // 1 (barely) .. 10 (strong)
     public static final int DEFAULT_MAGNET_STRENGTH = 5;
@@ -161,6 +174,10 @@ public class Settings {
     private SharedPreferences sharedPreferences() {
         if (mPrefs == null) {
             mPrefs = PreferenceManager.getDefaultSharedPreferences(mContext);
+            if (!mPrefs.contains(KEY_FAV_MARK) && mPrefs.contains("favourite_mark")) {
+                int old = mPrefs.getInt("favourite_mark", DEFAULT_FAV_MARK);
+                mPrefs.edit().putInt(KEY_FAV_MARK, old == 3 ? FAV_MARK_OFF : old).apply();
+            }
         }
         return mPrefs;
     }
@@ -322,6 +339,11 @@ public class Settings {
 
     public int getInt(String name, int defaultValue) {
         return sharedPreferences().getInt(name, defaultValue);
+    }
+
+    /** A long kept with save(name, long), 0 when missing. */
+    public long sharedLong(String name) {
+        return sharedPreferences().getLong(name, 0L);
     }
 
     public void save(AppSorter.SortType value) {

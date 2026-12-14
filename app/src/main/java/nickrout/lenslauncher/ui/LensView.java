@@ -916,7 +916,7 @@ public class LensView extends View implements GridAccessibility.Host {
             int letterSize = Math.max(1, Math.min(10, mSettings.getInt(Settings.KEY_LETTER_SIZE, Settings.DEFAULT_LETTER_SIZE)));
             mLetterScale = 0.5f + 0.1f * letterSize; // 5 = 1.0, 1 = 0.6, 10 = 1.5
             mLetterPlace = mSettings.getInt(Settings.KEY_LETTER_PLACE, Settings.DEFAULT_LETTER_PLACE);
-            mFocusFaded = nickrout.lenslauncher.util.FocusHours.fadedNow(mSettings);
+            mFocusFaded = nickrout.lenslauncher.util.FocusHours.fadeNow(mSettings);
             scheduleFocusRedraw();
             if (mSettings.getString(Settings.KEY_BACKGROUND).equals("Color")) {
                 canvas.drawColor(parsedColor(mSettings.getString(Settings.KEY_BACKGROUND_COLOR), 0));
@@ -1089,6 +1089,17 @@ public class LensView extends View implements GridAccessibility.Host {
     // Favourites (held in the app list > Add to favourites) wear a gold mark, outside where the usage ring sits
     private boolean[] mFavourite = new boolean[0];
     private int mFavMark = Settings.DEFAULT_FAV_MARK;
+    private final Paint mPaintFavGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.util.SparseArray<android.graphics.MaskFilter> mFavBlurs = new android.util.SparseArray<>();
+
+    private android.graphics.MaskFilter favBlur(int px) {
+        android.graphics.MaskFilter f = mFavBlurs.get(px);
+        if (f == null) {
+            f = new android.graphics.BlurMaskFilter(Math.max(1, px), android.graphics.BlurMaskFilter.Blur.NORMAL);
+            mFavBlurs.put(px, f);
+        }
+        return f;
+    }
     private final Paint mPaintFav = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF mFavOval = new RectF();
     private final android.util.SparseArray<android.graphics.PathEffect> mFavDashes = new android.util.SparseArray<>();
@@ -1110,7 +1121,7 @@ public class LensView extends View implements GridAccessibility.Host {
 
     // centred on the icon, a little outside the usage ring, so both can show on the same app
     private void drawFavouriteMark(Canvas canvas, RectF rect, int index) {
-        if (mFavMark == 3 || index < 0 || index >= mFavourite.length || !mFavourite[index]) {
+        if (mFavMark == Settings.FAV_MARK_OFF || index < 0 || index >= mFavourite.length || !mFavourite[index]) {
             return;
         }
         float w = rect.width();
@@ -1136,6 +1147,22 @@ public class LensView extends View implements GridAccessibility.Host {
                 mFavDashes.put(key, dashes);
             }
             mPaintFav.setPathEffect(dashes);
+        }
+        if (mFavMark == 3) {
+            // gold glow: light that fades out from the ring. A wide faint halo, a closer brighter one, then a fine ring.
+            // Blur filters are quantised and reused, like the white ring's glow.
+            mPaintFavGlow.set(mPaintFav);
+            int wide = Math.max(1, Math.round(radius * 0.11f));
+            int near = Math.max(1, Math.round(radius * 0.05f));
+            mPaintFavGlow.setMaskFilter(favBlur(wide * 2));
+            mPaintFavGlow.setStrokeWidth(stroke * 4.5f);
+            mPaintFavGlow.setAlpha(110);
+            canvas.drawCircle(cx, cy, radius, mPaintFavGlow);
+            mPaintFavGlow.setMaskFilter(favBlur(near * 2));
+            mPaintFavGlow.setStrokeWidth(stroke * 2f);
+            mPaintFavGlow.setAlpha(200);
+            canvas.drawCircle(cx, cy, radius, mPaintFavGlow);
+            mPaintFav.setStrokeWidth(stroke * 0.8f);
         }
         canvas.drawCircle(cx, cy, radius, mPaintFav);
     }
@@ -1481,7 +1508,7 @@ public class LensView extends View implements GridAccessibility.Host {
             float sh = grid.getSpacingHorizontal() / 2f, sv = grid.getSpacingVertical() / 2f, item = grid.getItemSize();
             float glow = 3f * d;
             // the biggest ring an app can wear: the usage ring, or the gold favourite mark (drawn further out)
-            float ringOf1 = Math.max(0.5f * 1.32f + glow / item, mFavMark == 3 ? 0f : 0.80f);
+            float ringOf1 = Math.max(0.5f * 1.32f + glow / item, mFavMark == Settings.FAV_MARK_OFF ? 0f : 0.80f);
             float ringOut = item * ringOf1;                                   // an outside app's ring, from its centre
             float ringIn = item * (1f - 2f * BOX_ICON_INSET) * ringOf1;       // an inside app's ring
             // distance from the cell's edge into this box: outside rings reach (ringOut - item/2 - gap); inside rings
@@ -1547,6 +1574,12 @@ public class LensView extends View implements GridAccessibility.Host {
 
     // small and faint, tucked into the empty corner of the icon's square, so it is there when you look for it
     // and easy to ignore when you don't. Scales with the icon, so it grows under the magnifier too.
+    /** A letter is drawn under this app (not in the corner). */
+    private boolean letterUnder(int index) {
+        return mLettersOn && mLettersEnabled && mLetterPlace == 1 && !mAppNamesEnabled
+                && index >= 0 && index < mLetterStart.length && mLetterStart[index];
+    }
+
     private void drawCornerLetter(Canvas canvas, RectF rect, int index) {
         if (!mLettersOn || !mLettersEnabled || index < 0 || index >= mLetterStart.length || !mLetterStart[index]) {
             return;
@@ -2049,7 +2082,7 @@ public class LensView extends View implements GridAccessibility.Host {
                     && !getContext().getPackageName().equals(mApps.get(index).getPackageName().toString()) // never Pollex itself
                     && AppPersistent.getAppOpenCount(
                     mApps.get(index).getPackageName().toString(), mApps.get(index).getName().toString()) == 0) {
-                drawNewAppTag(canvas, rect);
+                drawNewAppTag(canvas, rect, index);
             }
         }
     }
@@ -2160,8 +2193,23 @@ public class LensView extends View implements GridAccessibility.Host {
         }
     }
 
-    private void drawNewAppTag(Canvas canvas, RectF rect) {
-        if (mSettings.getBoolean(Settings.KEY_SHOW_NEW_APP_TAG)) {
+    private void drawNewAppTag(Canvas canvas, RectF rect, int index) {
+        if (!mSettings.getBoolean(Settings.KEY_SHOW_NEW_APP_TAG)) {
+            return;
+        }
+        if (letterUnder(index)) {
+            // the letter sits where the dot would: the dot goes beside it, on its baseline, like a full stop
+            // (docs/mockups/letter-dot.png, option 2)
+            float w = rect.width();
+            mPaintLetter.setTextSize(w * 0.46f * mLetterScale);
+            float half = mPaintLetter.getTextSize() * 0.36f;
+            float glyphMid = rect.centerY() + w * 0.83f + half;
+            float r = getResources().getDimension(R.dimen.radius_new_app_tag) * 0.8f;
+            float lw = mPaintLetter.measureText(String.valueOf(mAppLetter[index]));
+            canvas.drawCircle(rect.centerX() + lw / 2f + mPaintLetter.getTextSize() * 0.14f + r, glyphMid + half - r, r, mPaintNewAppTag);
+            return;
+        }
+        {
             canvas.drawCircle(rect.centerX(),
                     rect.bottom + getResources().getDimension(R.dimen.margin_new_app_tag),
                     getResources().getDimension(R.dimen.radius_new_app_tag),

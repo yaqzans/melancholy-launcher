@@ -50,6 +50,15 @@
             android:screenOrientation="portrait"
             android:theme="@style/PanelTheme"/>
         <activity
+            android:name=".ui.FocusPauseActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/FocusPauseTheme"
+            android:windowSoftInputMode="adjustResize"/>
+        <activity
             android:name=".ui.ThumbTestActivity"
             android:exported="false"
             android:screenOrientation="portrait"

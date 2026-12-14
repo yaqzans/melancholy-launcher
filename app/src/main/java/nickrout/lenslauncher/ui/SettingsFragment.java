@@ -274,6 +274,30 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
     View mFocusUntilRow;
     @BindView(R.id.text_view_focus_until)
     TextView mFocusUntilValue;
+    @BindView(R.id.layout_focus_strength)
+    View mFocusStrengthRow;
+    @BindView(R.id.text_view_focus_strength)
+    TextView mFocusStrengthValue;
+    @BindView(R.id.layout_focus_break_len)
+    View mFocusBreakLenRow;
+    @BindView(R.id.text_view_focus_break_len)
+    TextView mFocusBreakLenValue;
+    @BindView(R.id.layout_focus_breaks)
+    View mFocusBreaksRow;
+    @BindView(R.id.text_view_focus_breaks)
+    TextView mFocusBreaksValue;
+    @BindView(R.id.group_limits)
+    ViewGroup mGroupLimits;
+    @BindView(R.id.switch_focus_hide)
+    SwitchCompat mFocusHide;
+    @BindView(R.id.group_focus_code)
+    View mGroupFocusCode;
+    @BindView(R.id.layout_focus_code)
+    View mFocusCodeRow;
+    @BindView(R.id.text_view_focus_code)
+    TextView mFocusCodeValue;
+    @BindView(R.id.text_view_focus_locked)
+    TextView mFocusLocked;
     @BindView(R.id.layout_focus_apps)
     View mFocusAppsRow;
     @BindView(R.id.text_view_focus_apps)
@@ -575,8 +599,27 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                 Settings.KEY_HALO_SOURCE, Settings.DEFAULT_HALO_SOURCE);
         mFocus.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
-            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+            public void onCheckedChanged(final CompoundButton buttonView, final boolean isChecked) {
+                if (mIgnoreFocusSwitch) {
+                    return;
+                }
+                if (!isChecked && focusLocked()) {
+                    // Strict during focus: switching off needs the code
+                    setFocusSwitchQuietly(true);
+                    askFocusCode(new Runnable() {
+                        @Override
+                        public void run() {
+                            setFocusSwitchQuietly(false);
+                            mSettings.save(Settings.KEY_FOCUS, false);
+                            updateFocus();
+                        }
+                    });
+                    return;
+                }
                 mSettings.save(Settings.KEY_FOCUS, isChecked);
+                if (isChecked) {
+                    nickrout.lenslauncher.util.FocusHours.clearEmergency(mSettings);
+                }
                 updateFocus();
             }
         });
@@ -585,7 +628,71 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         mFocusAppsRow.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                pickFocusApps();
+                guardFocus(new Runnable() {
+                    @Override
+                    public void run() {
+                        pickFocusApps();
+                    }
+                });
+            }
+        });
+        mFocusStrengthRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                guardFocus(new Runnable() {
+                    @Override
+                    public void run() {
+                        pickFocusStrength();
+                    }
+                });
+            }
+        });
+        mFocusHide.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, final boolean isChecked) {
+                if (mIgnoreFocusSwitch) {
+                    return;
+                }
+                if (focusLocked()) {
+                    mIgnoreFocusSwitch = true;
+                    mFocusHide.setChecked(!isChecked);
+                    mIgnoreFocusSwitch = false;
+                    askFocusCode(new Runnable() {
+                        @Override
+                        public void run() {
+                            mSettings.save(Settings.KEY_FOCUS_HIDE, isChecked ? 1 : 0);
+                            updateFocus();
+                        }
+                    });
+                    return;
+                }
+                mSettings.save(Settings.KEY_FOCUS_HIDE, isChecked ? 1 : 0);
+            }
+        });
+        mFocusCodeRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                guardFocus(new Runnable() {
+                    @Override
+                    public void run() {
+                        chooseFocusCode(null);
+                    }
+                });
+            }
+        });
+        bindFocusPicker(mFocusBreakLenRow, mFocusBreakLenValue, R.string.setting_focus_break_len, R.array.focus_break_lens,
+                Settings.KEY_FOCUS_BREAK_LEN, Settings.DEFAULT_FOCUS_BREAK_LEN);
+        bindFocusPicker(mFocusBreaksRow, mFocusBreaksValue, R.string.setting_focus_breaks, R.array.focus_breaks_counts,
+                Settings.KEY_FOCUS_BREAKS, Settings.DEFAULT_FOCUS_BREAKS);
+        mFocusLocked.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                askFocusCode(new Runnable() {
+                    @Override
+                    public void run() {
+                        updateFocus();
+                    }
+                });
             }
         });
         mAdjustHomeRow.setOnClickListener(new View.OnClickListener() {
@@ -969,7 +1076,7 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         int strength = mSettings.getInt(Settings.KEY_MAGNET_STRENGTH, Settings.DEFAULT_MAGNET_STRENGTH);
         mMagnetStrength.setProgress(strength - 1);
         mMagnetStrengthValue.setText(getString(R.string.setting_magnet_strength_value, strength));
-        mFocus.setChecked(mSettings.getBoolean(Settings.KEY_FOCUS));
+        setFocusSwitchQuietly(mSettings.getBoolean(Settings.KEY_FOCUS)); // loading the screen is not switching it on
         updateFocus();
         updateBottomBar();
     }
@@ -980,6 +1087,24 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
             return;
         }
         mGroupFocus.setVisibility(mSettings.getBoolean(Settings.KEY_FOCUS) ? View.VISIBLE : View.GONE);
+        nickrout.lenslauncher.background.PollexAccessibilityService.refreshWatch();
+        int strength = nickrout.lenslauncher.util.FocusHours.strength(mSettings);
+        showPickerValue(mFocusStrengthValue, R.array.focus_strengths, Settings.KEY_FOCUS_STRENGTH, Settings.DEFAULT_FOCUS_STRENGTH);
+        mIgnoreFocusSwitch = true;
+        mFocusHide.setChecked(mSettings.getInt(Settings.KEY_FOCUS_HIDE, Settings.DEFAULT_FOCUS_HIDE) == 1);
+        mIgnoreFocusSwitch = false;
+        mGroupFocusCode.setVisibility(strength == nickrout.lenslauncher.util.FocusHours.STRICT ? View.VISIBLE : View.GONE);
+        mFocusCodeValue.setText(nickrout.lenslauncher.util.FocusHours.hasCode(mSettings)
+                ? R.string.setting_focus_code_set : R.string.setting_focus_code_none);
+        boolean locked = focusLocked();
+        mFocusLocked.setVisibility(locked ? View.VISIBLE : View.GONE);
+        if (locked) {
+            mFocusLocked.setText(getString(R.string.focus_locked, nickrout.lenslauncher.util.FocusHours.endText(requireContext())));
+        }
+        mGroupFocus.setAlpha(locked ? 0.4f : 1f);
+        showPickerValue(mFocusBreakLenValue, R.array.focus_break_lens, Settings.KEY_FOCUS_BREAK_LEN, Settings.DEFAULT_FOCUS_BREAK_LEN);
+        showPickerValue(mFocusBreaksValue, R.array.focus_breaks_counts, Settings.KEY_FOCUS_BREAKS, Settings.DEFAULT_FOCUS_BREAKS);
+        fillLimits();
         mFocusFromValue.setText(timeText(nickrout.lenslauncher.util.FocusHours.start(mSettings)));
         mFocusUntilValue.setText(timeText(nickrout.lenslauncher.util.FocusHours.end(mSettings)));
         java.util.Set<String> chosen = nickrout.lenslauncher.util.FocusHours.apps(mSettings);
@@ -1017,6 +1142,15 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (focusLocked()) {
+                    askFocusCode(new Runnable() {
+                        @Override
+                        public void run() {
+                            updateFocus();
+                        }
+                    });
+                    return;
+                }
                 int m = mSettings.getInt(key, defaultMinutes);
                 new android.app.TimePickerDialog(requireContext(), new android.app.TimePickerDialog.OnTimeSetListener() {
                     @Override
@@ -1027,6 +1161,430 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                 }, m / 60, m % 60, android.text.format.DateFormat.is24HourFormat(requireContext())).show();
             }
         });
+    }
+
+    // ---- Focus hours, take two: how strict, the focus code, the Strict lock
+    private boolean mIgnoreFocusSwitch = false;
+    private boolean mFocusUnlocked = false; // the code was typed in this visit to Settings
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        mFocusUnlocked = false; // the next visit asks again
+    }
+
+    private boolean focusLocked() {
+        return !mFocusUnlocked && nickrout.lenslauncher.util.FocusHours.locked(mSettings);
+    }
+
+    private void setFocusSwitchQuietly(boolean on) {
+        mIgnoreFocusSwitch = true;
+        mFocus.setChecked(on);
+        mIgnoreFocusSwitch = false;
+    }
+
+    /** Removing or raising a daily limit: Strict with a code asks for it, any time of day. */
+    private void guardLimits(Runnable action) {
+        if (!mFocusUnlocked && nickrout.lenslauncher.util.FocusHours.limitsLocked(mSettings)) {
+            askFocusCode(action);
+        } else {
+            guardFocus(action);
+        }
+    }
+
+    private void guardFocus(Runnable action) {
+        if (focusLocked()) {
+            askFocusCode(action);
+        } else {
+            action.run();
+        }
+    }
+
+    private android.widget.EditText codeField() {
+        android.widget.EditText e = new android.widget.EditText(requireContext());
+        e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
+        e.setGravity(android.view.Gravity.CENTER);
+        e.setTextSize(24f);
+        e.setLetterSpacing(0.5f);
+        return e;
+    }
+
+    private View padded(View v) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(requireContext());
+        int p = (int) (24 * getResources().getDisplayMetrics().density);
+        f.setPadding(p, p / 2, p, 0);
+        f.addView(v);
+        return f;
+    }
+
+    private void askFocusCode(final Runnable then) {
+        final android.widget.EditText e = codeField();
+        final androidx.appcompat.app.AlertDialog d = new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                .setTitle(R.string.focus_code_enter)
+                .setView(padded(e))
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        d.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(android.content.DialogInterface di) {
+                d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (nickrout.lenslauncher.util.FocusHours.codeAttempt(mSettings, e.getText().toString())) {
+                            mFocusUnlocked = true;
+                            d.dismiss();
+                            updateFocus();
+                            then.run();
+                        } else {
+                            e.setText("");
+                            long wait = nickrout.lenslauncher.util.FocusHours.codeWaitMs();
+                            e.setError(wait > 0 ? getString(R.string.focus_code_wait, (int) ((wait + 999) / 1000))
+                                    : getString(R.string.focus_code_wrong));
+                        }
+                    }
+                });
+            }
+        });
+        d.show();
+    }
+
+    /** Two steps: type a code, type it again. [onCancel] runs if no code was saved. */
+    private void chooseFocusCode(final Runnable onCancel) {
+        final android.widget.EditText e = codeField();
+        final android.widget.TextView hint = new android.widget.TextView(requireContext());
+        hint.setText(R.string.focus_code_hint);
+        hint.setGravity(android.view.Gravity.CENTER);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(requireContext());
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.addView(e);
+        box.addView(hint);
+        final String[] first = {null};
+        final androidx.appcompat.app.AlertDialog d = new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                .setTitle(R.string.focus_code_title)
+                .setView(padded(box))
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface di, int which) {
+                        if (onCancel != null) onCancel.run();
+                    }
+                })
+                .setCancelable(false)
+                .create();
+        d.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(android.content.DialogInterface di) {
+                d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        String code = e.getText().toString();
+                        if (code.length() != 4) {
+                            return;
+                        }
+                        if (first[0] == null) {
+                            first[0] = code;
+                            e.setText("");
+                            d.setTitle(R.string.focus_code_again);
+                        } else if (first[0].equals(code)) {
+                            nickrout.lenslauncher.util.FocusHours.setCode(mSettings, code);
+                            mFocusUnlocked = true; // you just chose it: no need to type it again this visit
+                            d.dismiss();
+                            updateFocus();
+                        } else {
+                            first[0] = null;
+                            e.setText("");
+                            d.setTitle(R.string.focus_code_title);
+                            e.setError(getString(R.string.focus_code_mismatch));
+                        }
+                    }
+                });
+            }
+        });
+        d.show();
+    }
+
+    private void pickFocusStrength() {
+        final String[] items = getResources().getStringArray(R.array.focus_strengths);
+        int current = nickrout.lenslauncher.util.FocusHours.strength(mSettings);
+        new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                .setTitle(R.string.setting_focus_strength)
+                .setSingleChoiceItems(items, current, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        dialog.dismiss();
+                        mSettings.save(Settings.KEY_FOCUS_STRENGTH, which);
+                        updateFocus();
+                        if (which == nickrout.lenslauncher.util.FocusHours.STRICT
+                                && !nickrout.lenslauncher.util.FocusHours.hasCode(mSettings)) {
+                            chooseFocusCode(new Runnable() {
+                                @Override
+                                public void run() {
+                                    // no code, no Strict: step back to Firm
+                                    mSettings.save(Settings.KEY_FOCUS_STRENGTH, nickrout.lenslauncher.util.FocusHours.FIRM);
+                                    updateFocus();
+                                }
+                            });
+                        }
+                        if (which >= nickrout.lenslauncher.util.FocusHours.FIRM) {
+                            explainFocusAccess();
+                        }
+                    }
+                })
+                .show();
+    }
+
+    /** Firm and Strict work best with notification access (to hold notifications) and the accessibility service
+     *  (to catch focus apps opened from outside home). Say why before Android asks, one at a time. */
+    private void explainFocusAccess() {
+        if (!nickrout.lenslauncher.util.NotificationDots.hasAccess(requireContext())) {
+            String names = mFocusAppsValue.getText().toString();
+            new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                    .setTitle(R.string.focus_notif_title)
+                    .setMessage(getString(R.string.focus_notif_body, names))
+                    .setPositiveButton(R.string.focus_notif_open, new android.content.DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(android.content.DialogInterface d, int w) {
+                            startActivity(new android.content.Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                        }
+                    })
+                    .setNegativeButton(R.string.focus_not_now, new android.content.DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(android.content.DialogInterface d, int w) {
+                            explainFocusWatch();
+                        }
+                    })
+                    .show();
+        } else {
+            explainFocusWatch();
+        }
+    }
+
+    private void explainFocusWatch() {
+        if (nickrout.lenslauncher.background.PollexAccessibilityService.isEnabled(requireContext())) {
+            return;
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                .setTitle(R.string.focus_watch_title)
+                .setMessage(R.string.focus_watch_body)
+                .setPositiveButton(R.string.focus_watch_open, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    }
+                })
+                .setNegativeButton(R.string.focus_not_now, null)
+                .show();
+    }
+
+    /** A picker row inside Focus hours: needs the code while Strict focus is on. */
+    private void bindFocusPicker(View row, final TextView value, final int titleRes, final int arrayRes,
+                                 final String key, final int defaultIndex) {
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                guardFocus(new Runnable() {
+                    @Override
+                    public void run() {
+                        final String[] items = getResources().getStringArray(arrayRes);
+                        int current = mSettings.getInt(key, defaultIndex);
+                        new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                                .setTitle(titleRes)
+                                .setSingleChoiceItems(items, current, new android.content.DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(android.content.DialogInterface dialog, int which) {
+                                        mSettings.save(key, which);
+                                        showPickerValue(value, arrayRes, key, defaultIndex);
+                                        dialog.dismiss();
+                                    }
+                                })
+                                .show();
+                    }
+                });
+            }
+        });
+    }
+
+    // ---- Daily limits: one row per app, then "Add a limit"
+    private static final int[] LIMIT_MINUTES = {15, 30, 45, 60, 90, 120, 180, 120, 180, 300, 420, 600, 840, 0};
+    private static final int LIMIT_FIRST_WEEKLY = 7; // LIMIT_MINUTES from here on are a week's time
+
+    private String limitText(int minutes) {
+        if (minutes % 60 == 0) return getString(R.string.limit_hours, minutes / 60);
+        if (minutes > 60) return getString(R.string.limit_hours_minutes, minutes / 60, minutes % 60);
+        return getString(R.string.limit_minutes, minutes);
+    }
+
+    private String appLabel(String pkg) {
+        try {
+            android.content.pm.PackageManager pm = requireContext().getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception e) {
+            return pkg;
+        }
+    }
+
+    private View limitRow(String title, String value, View.OnClickListener click) {
+        android.widget.LinearLayout row = new android.widget.LinearLayout(requireContext());
+        row.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int h = getResources().getDimensionPixelSize(R.dimen.activity_horizontal_margin);
+        int v = getResources().getDimensionPixelSize(R.dimen.activity_vertical_margin);
+        row.setPadding(h, v, h, v);
+        android.util.TypedValue tv = new android.util.TypedValue();
+        requireContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        row.setBackgroundResource(tv.resourceId);
+        TextView t = new TextView(requireContext());
+        t.setText(title);
+        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        TextView s = new TextView(requireContext());
+        s.setText(value);
+        row.addView(t);
+        row.addView(s);
+        row.setOnClickListener(click);
+        return row;
+    }
+
+    private View divider() {
+        View d = new View(requireContext());
+        d.setBackgroundResource(R.color.colorDivider);
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (int) getResources().getDisplayMetrics().density);
+        lp.setMarginStart((int) (16 * getResources().getDisplayMetrics().density));
+        d.setLayoutParams(lp);
+        return d;
+    }
+
+    void fillLimits() {
+        if (mGroupLimits == null) {
+            return;
+        }
+        mGroupLimits.removeAllViews();
+        final java.util.Map<String, Integer> limits = nickrout.lenslauncher.util.FocusHours.limits(mSettings);
+        final java.util.Set<String> weekly = nickrout.lenslauncher.util.FocusHours.weekly(mSettings);
+        final java.util.Map<String, TextView> values = new java.util.HashMap<>();
+        for (final java.util.Map.Entry<String, Integer> e : limits.entrySet()) {
+            mGroupLimits.addView(divider());
+            View row = limitRow(appLabel(e.getKey()), getString(weekly.contains(e.getKey()) ? R.string.limit_row_plain_week
+                    : R.string.limit_row_plain, limitText(e.getValue())),
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            guardLimits(new Runnable() {
+                                @Override
+                                public void run() {
+                                    pickLimitTime(e.getKey());
+                                }
+                            });
+                        }
+                    });
+            values.put(e.getKey(), (TextView) ((ViewGroup) row).getChildAt(1));
+            mGroupLimits.addView(row);
+        }
+        mGroupLimits.addView(divider());
+        mGroupLimits.addView(limitRow(getString(R.string.limit_add), getString(R.string.limit_add_sub), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                guardFocus(new Runnable() {
+                    @Override
+                    public void run() {
+                        addLimit();
+                    }
+                });
+            }
+        }));
+        if (limits.isEmpty() || !nickrout.lenslauncher.util.SystemUsage.hasAccess(requireContext())) {
+            return;
+        }
+        // how much is used today, worked out off the main thread
+        final android.content.Context app = requireContext().getApplicationContext();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final java.util.Map<String, Long> today = nickrout.lenslauncher.util.SystemUsage.today(app);
+                final java.util.Map<String, Long> week = weekly.isEmpty() ? new java.util.HashMap<String, Long>()
+                        : nickrout.lenslauncher.util.SystemUsage.thisWeek(app);
+                android.app.Activity activity = getActivity();
+                if (activity == null) return;
+                activity.runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isAdded()) return;
+                        for (java.util.Map.Entry<String, Integer> e : limits.entrySet()) {
+                            TextView t = values.get(e.getKey());
+                            if (t == null) continue;
+                            boolean w = weekly.contains(e.getKey());
+                            Long used = (w ? week : today).get(e.getKey());
+                            long ms = used == null ? 0L : used;
+                            int usedMin = (int) (ms / 60_000L);
+                            t.setText(ms >= e.getValue() * 60_000L
+                                    ? getString(w ? R.string.limit_row_up_week : R.string.limit_row_up, limitText(e.getValue()))
+                                    : getString(w ? R.string.limit_row_week : R.string.limit_row, limitText(e.getValue()),
+                                    usedMin < 1 ? getString(R.string.limit_minutes, 0) : limitText(usedMin)));
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void addLimit() {
+        if (!nickrout.lenslauncher.util.SystemUsage.hasAccess(requireContext())) {
+            android.widget.Toast.makeText(requireContext(), R.string.limit_needs_access, android.widget.Toast.LENGTH_LONG).show();
+            startActivity(new android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
+            return;
+        }
+        java.util.ArrayList<nickrout.lenslauncher.model.App> all = nickrout.lenslauncher.AppsSingleton.getInstance().getApps();
+        if (all == null || all.isEmpty()) {
+            return;
+        }
+        final java.util.List<nickrout.lenslauncher.model.App> apps = new java.util.ArrayList<>(all);
+        java.util.Collections.sort(apps, new java.util.Comparator<nickrout.lenslauncher.model.App>() {
+            @Override
+            public int compare(nickrout.lenslauncher.model.App a, nickrout.lenslauncher.model.App b) {
+                return a.getLabel().toString().compareToIgnoreCase(b.getLabel().toString());
+            }
+        });
+        String[] labels = new String[apps.size()];
+        for (int i = 0; i < apps.size(); i++) {
+            labels[i] = apps.get(i).getLabel().toString();
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                .setTitle(R.string.limit_pick_app)
+                .setItems(labels, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        pickLimitTime(apps.get(which).getPackageName().toString());
+                    }
+                })
+                .show();
+    }
+
+    private void pickLimitTime(final String pkg) {
+        Integer current = nickrout.lenslauncher.util.FocusHours.limits(mSettings).get(pkg);
+        boolean currentWeekly = nickrout.lenslauncher.util.FocusHours.weekly(mSettings).contains(pkg);
+        int checked = LIMIT_MINUTES.length - 1;
+        for (int i = 0; i < LIMIT_MINUTES.length - 1; i++) {
+            if (current != null && LIMIT_MINUTES[i] == current && (i >= LIMIT_FIRST_WEEKLY) == currentWeekly) checked = i;
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                .setTitle(getString(R.string.limit_pick_time, appLabel(pkg)))
+                .setSingleChoiceItems(R.array.limit_choices, checked, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        dialog.dismiss();
+                        boolean first = nickrout.lenslauncher.util.FocusHours.limits(mSettings).isEmpty();
+                        nickrout.lenslauncher.util.FocusHours.setLimit(mSettings, pkg, LIMIT_MINUTES[which],
+                                which >= LIMIT_FIRST_WEEKLY && which < LIMIT_MINUTES.length - 1);
+                        nickrout.lenslauncher.util.FocusHours.forgetUsage();
+                        nickrout.lenslauncher.background.PollexAccessibilityService.refreshWatch();
+                        fillLimits();
+                        if (first && LIMIT_MINUTES[which] > 0) {
+                            explainFocusWatch();
+                        }
+                    }
+                })
+                .show();
     }
 
     private void pickFocusApps() {
@@ -1310,7 +1868,9 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                 Settings.KEY_GESTURE_PAD, Settings.KEY_PAD_STYLE, Settings.KEY_PAD_HAPTICS, Settings.KEY_SPLIT_LINE, Settings.KEY_ZONE_DOT, Settings.KEY_CROSSHAIR, Settings.KEY_MAGNET, Settings.KEY_MAGNET_STRENGTH});
         SECTION_KEYS.put(R.string.settings_group_pad, new String[]{Settings.KEY_TODAY_CARD, Settings.KEY_CALENDAR_CARD});
         SECTION_KEYS.put(R.string.settings_group_focus, new String[]{Settings.KEY_FOCUS, Settings.KEY_FOCUS_START,
-                Settings.KEY_FOCUS_END, Settings.KEY_FOCUS_APPS});
+                Settings.KEY_FOCUS_END, Settings.KEY_FOCUS_APPS, Settings.KEY_FOCUS_STRENGTH, Settings.KEY_FOCUS_HIDE,
+                Settings.KEY_FOCUS_BREAK_LEN, Settings.KEY_FOCUS_BREAKS});
+        SECTION_KEYS.put(R.string.settings_group_limits, new String[]{Settings.KEY_DAILY_LIMITS});
         SECTION_KEYS.put(R.string.settings_group_app_list, new String[]{Settings.KEY_SEARCH_BOTTOM, Settings.KEY_AUTO_OPEN,
                 Settings.KEY_RECENTS, Settings.KEY_NEW_APPS});
     }
@@ -1350,7 +1910,17 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                 reset.setPadding(pad, pad / 2, pad + pad, pad / 2);
                 reset.setOnClickListener(new View.OnClickListener() {
                     @Override
-                    public void onClick(View v) {
+                    public void onClick(final View v) {
+                        if ((e.getKey() == R.string.settings_group_focus && focusLocked()) || (e.getKey() == R.string.settings_group_limits
+                                && !mFocusUnlocked && nickrout.lenslauncher.util.FocusHours.limitsLocked(mSettings))) {
+                            askFocusCode(new Runnable() {
+                                @Override
+                                public void run() {
+                                    v.performClick(); // unlocked now: ask about the reset as usual
+                                }
+                            });
+                            return;
+                        }
                         new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
                                 .setTitle(getString(R.string.settings_reset_section_title, title))
                                 .setMessage(R.string.settings_reset_section_body)

@@ -44,11 +44,76 @@ object NotificationDots {
     }
 }
 
-/** Listens for notifications only to know WHICH apps have some (for the dots). */
+/**
+ * Listens for notifications to know WHICH apps have some (for the dots), and, during focus hours set to Firm or
+ * Strict, snoozes notifications from focus apps until focus ends (Android brings them back by itself then).
+ * It never reads or stores their content.
+ */
 class PollexNotificationListener : NotificationListenerService() {
-    override fun onListenerConnected() = refresh()
+    override fun onListenerConnected() {
+        holdAll()
+        refresh()
+    }
     override fun onListenerDisconnected() = NotificationDots.update(null) // access revoked: no stale dots
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn != null) hold(sbn)
+        refresh()
+    }
+
+    private fun hold(sbn: StatusBarNotification) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O || !sbn.isClearable) return
+        val cat = sbn.notification.category
+        if (cat == Notification.CATEGORY_CALL || cat == Notification.CATEGORY_ALARM) return // never hold calls or alarms
+        val s = Settings(this)
+        if (!FocusHours.holdsNotifications(s) || sbn.packageName !in FocusHours.apps(s)) return
+        if (FocusHours.hasPass(sbn.packageName)) return // you opened it anyway: its notifications are fine meanwhile
+        try {
+            snoozeNotification(sbn.key, FocusHours.msToEnd(s))
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    /** Focus just started (or access was just granted): snooze what focus apps already have showing. */
+    private fun holdAll() {
+        try {
+            activeNotifications?.forEach { hold(it) }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: PollexNotificationListener? = null
+
+        @JvmStatic
+        fun holdNow() {
+            instance?.holdAll()
+        }
+
+        /** Emergency unlock: bring back what was held (a near-instant snooze re-posts it). */
+        @JvmStatic
+        fun releaseHeld() {
+            val l = instance ?: return
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+            try {
+                val apps = FocusHours.apps(Settings(l))
+                l.snoozedNotifications?.filter { it.packageName in apps }?.forEach { l.snoozeNotification(it.key, 1L) }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
 
     private fun refresh() {
