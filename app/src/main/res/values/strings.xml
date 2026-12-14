@@ -136,7 +136,7 @@
         <item>Gap and glow: dark band, white ring, soft glow</item>
         <item>Gap: dark band and a white ring</item>
         <item>Glow: white ring with a soft glow</item>
-        <item>Plain: thin white ring close to the icon</item>
+        <item>Plain: a thin white ring hugging the icon</item>
     </string-array>
     <string name="setting_bottom_layout">Bottom bar layout</string>
     <string name="setting_magnet">Magnetic cursor\nWhen you move the joystick slowly, the cursor is pulled gently onto the nearest app</string>

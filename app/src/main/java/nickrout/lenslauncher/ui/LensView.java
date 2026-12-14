@@ -1125,7 +1125,9 @@ public class LensView extends View implements GridAccessibility.Host {
             return;
         }
         float w = rect.width();
-        float radius = w * 0.77f; // a clear gap outside the usage ring and its glow
+        // a clear gap outside the usage ring and its glow; Plain's ring hugs the icon (1.08 r instead of 1.30 r), so
+        // the gold mark moves in by the same amount and the space between the two rings stays the same
+        float radius = mHaloStyle == 3 ? w * 0.66f : w * 0.77f;
         float stroke = Math.max(LensCalculator.convertDpToPixel(1.2f, getContext()), w * 0.035f);
         mPaintFav.setStyle(Paint.Style.STROKE);
         mPaintFav.setStrokeCap(Paint.Cap.ROUND);
@@ -2153,7 +2155,7 @@ public class LensView extends View implements GridAccessibility.Host {
         boolean glow = mHaloStyle == 0 || mHaloStyle == 2;
         float radius = mHaloStyle == 3 ? r + r * 0.28f : r + r * 0.30f;
         if (mHaloStyle == 3) {
-            radius = r + rect.width() * 0.14f; // the original ring
+            radius = r * 1.08f; // plain: a thin ring hugging the icon (docs/mockups/white-ring-plain.png)
         }
         if (gap) {
             float gapW = r * 0.22f;
@@ -2177,7 +2179,12 @@ public class LensView extends View implements GridAccessibility.Host {
             canvas.drawCircle(cx, cy, radius, mPaintHaloGlow);
         }
         mPaintHalo.setAlpha((int) (255f * alpha));
+        float width = mPaintHalo.getStrokeWidth();
+        if (mHaloStyle == 3) {
+            mPaintHalo.setStrokeWidth(width * 0.8f);
+        }
         canvas.drawCircle(cx, cy, radius, mPaintHalo);
+        mPaintHalo.setStrokeWidth(width);
     }
 
     private void drawCircle(Canvas canvas, RectF rect) {

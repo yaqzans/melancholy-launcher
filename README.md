@@ -64,7 +64,7 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Clock: tap the time for alarms, the date for your calendar, the weather for your weather app, the next event to
   open it. Hold any of them for settings.
 - Under the date: your next event, next alarm, battery or a second time zone, and the weather beside it.
-- Soft usage rings around the apps you use most, notification dots, a dot on new apps.
+- Soft usage rings around the apps you use most (gap and glow, gap, glow, or a plain ring that hugs the icon), notification dots, a dot on new apps.
 - Focus hours: during the hours you set, your chosen apps stop at a pause before they open. How strict is up to you:
   Soft (hold 3 seconds to open anyway), Firm (a longer hold each time, and their notifications wait until focus ends)
   or Strict (they need a 4 digit code). Breaks of 5 to 20 minutes, with a nudge to spend them away from the screen,
