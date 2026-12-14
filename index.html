@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Melancholy Launcher: a calm home screen for one thumb</title>
+<meta name="description" content="A free Android home screen made for one thumb. Every app on one screen, a magnifier to pick them, focus hours that push back. No ads, no accounts, no tracking.">
+<meta property="og:title" content="Melancholy Launcher">
+<meta property="og:description" content="A calm Android home screen for one thumb. Free, no ads, no tracking.">
+<meta property="og:image" content="poster.png">
+<link rel="icon" href="icon.svg">
+<style>
+:root{--bg:#0f0e0e;--bg2:#171515;--ink:#f3f1ee;--sub:#a3a09b;--faint:#5f5b56;--acc:#e07048;--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+nav{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+nav .brand{display:flex;align-items:center;gap:12px;font-weight:600;letter-spacing:.2px;text-decoration:none}
+nav .brand img{width:34px;height:34px}
+nav .links a{color:var(--sub);text-decoration:none;margin-left:26px;font-size:15px}
+nav .links a:hover{color:var(--ink)}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:56px;align-items:center;padding:40px 0 90px;
+  background:radial-gradient(800px 500px at 75% 40%,rgba(224,112,72,.08),transparent 70%)}
+.hero h1{font-weight:300;font-size:64px;line-height:1.05;margin:0 0 18px;letter-spacing:-.5px}
+.hero p.lead{font-size:21px;color:var(--sub);margin:0 0 34px;max-width:30ch}
+.btn{display:inline-flex;align-items:center;gap:10px;background:var(--acc);color:#1a0f0a;text-decoration:none;font-weight:600;
+  padding:15px 26px;border-radius:14px;font-size:17px;box-shadow:0 10px 30px rgba(224,112,72,.25)}
+.btn:hover{filter:brightness(1.07)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);box-shadow:none;font-weight:500}
+.meta{color:var(--faint);font-size:14px;margin-top:16px}
+.tags{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
+.tags span{font-size:12.5px;letter-spacing:1.2px;color:var(--acc);border:1px solid rgba(224,112,72,.3);padding:5px 11px;border-radius:999px}
+.video{position:relative;justify-self:center;width:320px;border-radius:34px;overflow:hidden;border:1px solid var(--line);
+  box-shadow:0 40px 90px rgba(0,0,0,.6)}
+.video video{display:block;width:100%;height:auto}
+.video button{position:absolute;right:14px;bottom:14px;border:0;border-radius:999px;padding:8px 14px;font-size:13px;
+  background:rgba(0,0,0,.55);color:#fff;cursor:pointer;backdrop-filter:blur(6px)}
+section.feat{display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:center;padding:90px 0;border-top:1px solid var(--line)}
+section.feat.flip .text{order:2}
+.text h2{font-weight:300;font-size:40px;line-height:1.15;margin:0 0 16px;letter-spacing:-.3px}
+.text p{color:var(--sub);font-size:17.5px;margin:0 0 14px;max-width:44ch}
+.text ul{color:var(--sub);font-size:16.5px;padding-left:20px;margin:10px 0 0;max-width:46ch}
+.text li{margin:6px 0}
+.phones{display:flex;justify-content:center;gap:0}
+.phones img{width:300px;height:auto;margin:0 -34px}
+.phones.one img{width:330px}
+.phones.three img{width:250px;margin:0 -40px}
+.privacy{padding:90px 0;border-top:1px solid var(--line)}
+.privacy h2{font-weight:300;font-size:40px;margin:0 0 10px}
+.privacy p{color:var(--sub);max-width:70ch;font-size:17px}
+table{width:100%;border-collapse:collapse;margin-top:22px;font-size:15.5px}
+td{padding:13px 10px;border-top:1px solid var(--line);vertical-align:top}
+td:first-child{color:var(--ink);white-space:nowrap;width:220px}
+td:last-child{color:var(--sub)}
+.cta{text-align:center;padding:100px 0 70px;border-top:1px solid var(--line)}
+.cta img{width:96px;height:96px}
+.cta h2{font-weight:300;font-size:44px;margin:18px 0 10px}
+.cta p{color:var(--sub);margin:0 0 30px}
+footer{color:var(--faint);font-size:14px;padding:34px 0 50px;border-top:1px solid var(--line)}
+footer a{color:var(--sub)}
+@media (max-width:860px){
+  .hero,section.feat{grid-template-columns:1fr;gap:36px}
+  section.feat.flip .text{order:0}
+  .hero h1{font-size:46px}
+  .phones img{width:220px;margin:0 -26px}
+  .phones.three img{width:180px;margin:0 -30px}
+  nav .links{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#"><img src="icon.svg" alt="">Melancholy Launcher</a>
+    <div class="links"><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="https://github.com/yaqzans/melancholy-launcher">GitHub</a></div>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <h1>A calm home screen for one thumb.</h1>
+      <p class="lead">Every app on one screen. Slide your thumb and the apps under it grow. Lift to open.</p>
+      <a class="btn" href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk">Download for Android</a>
+      <a class="btn ghost" href="https://github.com/yaqzans/melancholy-launcher">Source code</a>
+      <div class="meta">Version 3.2.3 · 5.5 MB · Android 5 or newer</div>
+      <div class="tags"><span>FREE</span><span>NO ADS</span><span>NO ACCOUNTS</span><span>NO TRACKING</span></div>
+    </div>
+    <div class="video">
+      <video id="v" src="promo.mp4" poster="poster.png" autoplay muted loop playsinline></video>
+      <button id="snd" type="button">Sound on</button>
+    </div>
+  </header>
+
+  <div id="features"></div>
+
+  <section class="feat">
+    <div class="text">
+      <h2>Every app, one move away.</h2>
+      <p>No pages and no drawer. All your apps sit on one screen, and a magnifier finds the one you want: slide over the grid, the apps under your thumb grow, lift to open.</p>
+      <p>Changed your mind? Slide up onto the clock and nothing opens.</p>
+    </div>
+    <div class="phones"><img src="shots/home.png" alt="Home screen with every app on one screen"><img src="shots/magnifier.png" alt="The magnifier: apps grow under your thumb"></div>
+  </section>
+
+  <section class="feat flip">
+    <div class="text">
+      <h2>The top row, without the stretch.</h2>
+      <p>A small joystick in the corner moves the same magnifier, so your thumb never leaves the bottom of a big phone. Slow is precise, fast travels far.</p>
+      <ul>
+        <li>Five looks, the same in both bottom bars</li>
+        <li>A crosshair that shows exactly where you are</li>
+        <li>Phone in your left hand? Double tap left of the clock and the bar flips over</li>
+      </ul>
+    </div>
+    <div class="phones one"><img src="shots/joystick.png" alt="The joystick reaching Calculator at the top of the grid"></div>
+  </section>
+
+  <section class="feat">
+    <div class="text">
+      <h2>One line does the rest.</h2>
+      <p>A thin line at the bottom. Swipe left for every app, A to Z. Swipe right for your widgets, today's screen time and your calendar. Down for notifications, up past the line to lock.</p>
+    </div>
+    <div class="phones"><img src="shots/applist.png" alt="App list, A to Z"><img src="shots/widgets.png" alt="Widgets panel with Today and Calendar"></div>
+  </section>
+
+  <section class="feat flip">
+    <div class="text">
+      <h2>Two rings, two meanings.</h2>
+      <p>A gold mark on the apps you star. A white ring on the ones you actually use, brighter the more you use them.</p>
+      <ul>
+        <li>Gold: ring, arc, dashes or glow</li>
+        <li>White: gap, gap and glow, glow, or dots</li>
+        <li>Notification dots and new-app dots that never cover them</li>
+      </ul>
+    </div>
+    <div class="phones one"><img src="shots/rings.png" alt="Home with gold and white rings"></div>
+  </section>
+
+  <section class="feat">
+    <div class="text">
+      <h2>Focus hours that push back.</h2>
+      <p>Pick the apps that pull you in and the hours you want to stay away. During those hours they stop at a pause before they open. You choose how strict:</p>
+      <ul>
+        <li><b>Soft</b>: hold 3 seconds to open anyway</li>
+        <li><b>Firm</b>: a longer hold each time, and their notifications wait</li>
+        <li><b>Strict</b>: they need your code</li>
+        <li>Breaks with a nudge to step away, and a slow way out for real emergencies</li>
+        <li>Time limits for any app, a day or a week</li>
+      </ul>
+    </div>
+    <div class="phones three"><img src="shots/focus.png" alt="The focus pause"><img src="shots/focus-code.png" alt="Strict focus with a code"><img src="shots/limits.png" alt="A used-up time limit"></div>
+  </section>
+
+  <section class="feat flip">
+    <div class="text">
+      <h2>A home screen that fits you.</h2>
+      <p>Four layouts, light or dark, original or monochrome icons, and an accent colour. Every choice shows a picture before you pick it.</p>
+    </div>
+    <div class="phones three"><img src="shots/editorial.png" alt="Editorial layout"><img src="shots/light.png" alt="Light mode"><img src="shots/focus-row.png" alt="Focus row layout"></div>
+  </section>
+
+  <section class="feat">
+    <div class="text">
+      <h2>Prefer your own order?</h2>
+      <p>Free mode lets you place apps anywhere and make coloured groups. A group is a small box on home that opens like a folder, with a tap or by resting the joystick on it.</p>
+    </div>
+    <div class="phones"><img src="shots/free-mode.png" alt="Free mode with groups"><img src="shots/free-open.png" alt="A group opened like a folder"></div>
+  </section>
+
+  <section class="feat flip">
+    <div class="text">
+      <h2>Tuned to your thumb.</h2>
+      <p>Hold an empty spot to adjust right on your home screen: pinch for icon size, drag the ring for strength. Or take the thumb test, 24 targets in about half a minute, and get settings that fit your hand.</p>
+    </div>
+    <div class="phones one"><img src="shots/thumb-test.png" alt="The thumb test"></div>
+  </section>
+
+  <section class="privacy" id="privacy">
+    <h2>Nothing leaves your phone.</h2>
+    <p>No accounts, no ads, no analytics. One exception: if you turn on the weather, your rough location (rounded to about 1 km) goes to Open-Meteo, a free weather service with no account. Every permission is optional and asked for only when you switch on the feature that needs it.</p>
+    <table>
+      <tr><td>Usage access</td><td>Usage rings from your screen time, the Today card, and time limits</td></tr>
+      <tr><td>Notification access</td><td>Notification dots, and holding back focus apps' notifications until focus ends. Nothing is read aloud or stored</td></tr>
+      <tr><td>Accessibility</td><td>Lets the line lock the phone and open notifications, and lets focus notice which app comes to the front. It reads nothing on screen</td></tr>
+      <tr><td>Calendar</td><td>Your next event under the date, and the calendar card</td></tr>
+      <tr><td>Rough location</td><td>The weather beside the date</td></tr>
+    </table>
+  </section>
+
+  <section class="cta">
+    <img src="icon.svg" alt="">
+    <h2>Give your thumb a rest.</h2>
+    <p>Free, open source, made for one hand.</p>
+    <a class="btn" href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk">Download for Android</a>
+  </section>
+
+  <footer>
+    Designed by <a href="https://github.com/yaqzans">yaqzans</a>. Built on <a href="https://github.com/ricknout/lens-launcher">Lens Launcher</a> by Nick Rout, whose magnifier grid is the heart of this app. Apache License 2.0. Weather by <a href="https://open-meteo.com">Open-Meteo</a>.
+  </footer>
+</div>
+<script>
+const v = document.getElementById('v'), b = document.getElementById('snd');
+b.onclick = () => { v.muted = !v.muted; if (!v.muted) { v.currentTime = 0; v.play(); } b.textContent = v.muted ? 'Sound on' : 'Sound off'; };
+</script>
+</body>
+</html>
