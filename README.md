@@ -6,23 +6,25 @@
 Every app on one screen, a magnifier to pick them, and nothing you did not ask for.</p>
 
 <p align="center"><a href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk"><b>Download the app (APK, 5.5 MB)</b></a><br>
-Android 5 or newer. The download starts straight away.</p>
+Android 5 or newer. The download starts straight away.<br>
+<a href="https://yaqzans.github.io/melancholy-launcher/">See the website</a></p>
 
 <p align="center"><img src="screenshots/demo.webp" width="360" alt="Demo: every app on one screen, the magnifier, the joystick, the gesture line, gold and white rings, focus hours that pause or lock apps, the four home styles, light and dark, switching hands, letters and free mode"></p>
 
 <p align="center">
 <img src="screenshots/home.png" width="200" alt="One screen: every app, one move away">
 <img src="screenshots/magnifier.png" width="200" alt="Slide to magnify, lift to open">
-<img src="screenshots/joystick-use.png" width="200" alt="Or use the joystick: reach every app from the corner">
-<img src="screenshots/app-list.png" width="200" alt="All apps, A to Z: swipe the line left">
+<img src="screenshots/joystick.png" width="200" alt="The joystick reaches the top row">
+<img src="screenshots/applist.png" width="200" alt="Every app, A to Z: swipe the line left">
 </p>
 
 <p align="center">
-<img src="screenshots/rings.png" width="200" alt="Two rings: gold for the apps you star, white for the ones you use">
+<img src="screenshots/rings.png" width="200" alt="Gold for the apps you star, white for the ones you use">
 <img src="screenshots/focus.png" width="200" alt="Focus hours: a pause before the apps that pull you in">
-<img src="screenshots/focus-code.png" width="200" alt="Or lock them with a code, with breaks and a slow way out">
-<img src="screenshots/limits.png" width="200" alt="Time limits: a time a day or a week for any app">
+<img src="screenshots/focus-code.png" width="200" alt="Strict: they need your code">
+<img src="screenshots/limits.png" width="200" alt="Time limits, a day or a week">
 </p>
+
 
 ## Install
 
@@ -97,11 +99,12 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Every look (joystick, pad, crosshair, home style) shows a picture of each choice.
 - Back up and restore. A short first-run tour, which you can see again from Settings.
 
+
 <p align="center">
-<img src="screenshots/widgets.png" width="200" alt="Widgets and calendar: swipe the line right">
-<img src="screenshots/home-style.png" width="200" alt="Four home styles, each shown before you pick">
-<img src="screenshots/joystick.png" width="200" alt="Joystick looks: the same five in the split bar and as separate controls">
-<img src="screenshots/controls.png" width="200" alt="Turn any part off: settings in three tabs">
+<img src="screenshots/widgets.png" width="200" alt="Widgets, Today and Calendar: swipe the line right">
+<img src="screenshots/editorial.png" width="200" alt="Four home layouts">
+<img src="screenshots/light.png" width="200" alt="Light or dark">
+<img src="screenshots/free-mode.png" width="200" alt="Free mode: your own order, with groups">
 </p>
 
 ## Privacy and permissions
