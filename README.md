@@ -60,7 +60,8 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 
 **One-thumb controls**
 - Joystick in the corner, with pointer acceleration (slow is precise, fast travels far) and a crosshair that shows
-  exactly where you are. Several looks, three speeds, and an optional magnetic cursor.
+  exactly where you are. Five looks (hairline, classic, thin ring, a small dot, or nothing at all) that work the
+  same as separate controls and in the split bar, three speeds, and an optional magnetic cursor.
 - Gesture line: swipe left for the app list, right for widgets, down for notifications, up past the line to lock.
 - Split bar or separate controls, left-handed mode, each part on or off.
 - Switch hands without opening Settings: double tap the empty space left of the clock and the bar flips over.
@@ -99,7 +100,7 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 <p align="center">
 <img src="screenshots/widgets.png" width="200" alt="Widgets and calendar: swipe the line right">
 <img src="screenshots/home-style.png" width="200" alt="Four home styles, each shown before you pick">
-<img src="screenshots/joystick.png" width="200" alt="Joystick looks">
+<img src="screenshots/joystick.png" width="200" alt="Joystick looks: the same five in the split bar and as separate controls">
 <img src="screenshots/controls.png" width="200" alt="Turn any part off: settings in three tabs">
 </p>
 

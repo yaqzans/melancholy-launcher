@@ -25,12 +25,11 @@ import nickrout.lenslauncher.R
  */
 object PickerPreview {
 
-    enum class Kind { NONE, JOYSTICK, ZONE, PAD, CROSSHAIR, HOME, LAST_ROW }
+    enum class Kind { NONE, JOYSTICK, PAD, CROSSHAIR, HOME, LAST_ROW }
 
     @JvmStatic
     fun kindFor(arrayRes: Int): Kind = when (arrayRes) {
         R.array.joystick_styles -> Kind.JOYSTICK
-        R.array.joystick_split_styles -> Kind.ZONE
         R.array.pad_styles -> Kind.PAD
         R.array.crosshair_styles -> Kind.CROSSHAIR
         R.array.home_styles -> Kind.HOME
@@ -110,7 +109,6 @@ object PickerPreview {
             val cy = h / 2f
             when (kind) {
                 Kind.JOYSTICK -> joystick(canvas, cx, cy)
-                Kind.ZONE -> zone(canvas, w, h)
                 Kind.PAD -> pad(canvas, w, cy)
                 Kind.CROSSHAIR -> crosshair(canvas, cx, cy)
                 Kind.HOME -> home(canvas, w, h)
@@ -132,21 +130,8 @@ object PickerPreview {
                     c.drawCircle(cx, cy, 8f * d, fill)
                 }
                 JoystickView.Style.THIN_RING -> { c.drawCircle(cx, cy, 15f * d, line); c.drawCircle(cx, cy, 3f * d, fill) }
-                JoystickView.Style.DOT -> c.drawCircle(cx, cy, 3.5f * d, fill)
-                else -> c.drawCircle(cx, cy, 7f * d, Paint(faint).apply {
-                    pathEffect = DashPathEffect(floatArrayOf(2f * d, 3f * d), 0f) })
-            }
-        }
-
-        // split bar, joystick third: empty, resting dot, or the dot that follows the magnifier
-        private fun zone(c: Canvas, w: Float, h: Float) {
-            val x = w * 0.38f
-            c.drawLine(x, h * 0.2f, x, h * 0.8f, faint)
-            c.drawLine(8f * d, h / 2f, x - 6f * d, h / 2f, faint)
-            val zx = (x + w) / 2f
-            when (index) {
-                1 -> c.drawCircle(zx, h / 2f, 3f * d, dot)
-                2 -> { c.drawCircle(zx, h / 2f, 3.5f * d, fill); c.drawCircle(zx, h / 2f, 8f * d, faint) }
+                JoystickView.Style.DOT -> c.drawCircle(cx, cy, 3f * d, dot)
+                JoystickView.Style.EMPTY -> Unit
             }
         }
 

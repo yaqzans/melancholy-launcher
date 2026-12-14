@@ -174,6 +174,18 @@ public class Settings {
     private SharedPreferences sharedPreferences() {
         if (mPrefs == null) {
             mPrefs = PreferenceManager.getDefaultSharedPreferences(mContext);
+            if (!mPrefs.contains("joystick_looks_v3")) {
+                // 3.2.3: one list of joystick looks for both bars (0 hairline, 1 classic, 2 thin ring, 3 dot, 4 empty).
+                // Split had Empty / Dot / Magnifier dot; Separate had a Travelling dot (both just repeated the
+                // crosshair, so they are gone). Everyone keeps what they saw at rest.
+                android.content.SharedPreferences.Editor e = mPrefs.edit().putBoolean("joystick_looks_v3", true);
+                if (mPrefs.getInt(KEY_BOTTOM_LAYOUT, DEFAULT_BOTTOM_LAYOUT) == 1) {
+                    e.putInt(KEY_JOYSTICK_STYLE, mPrefs.getBoolean(KEY_ZONE_DOT, false) ? 3 : 4);
+                } else if (mPrefs.getInt(KEY_JOYSTICK_STYLE, DEFAULT_JOYSTICK_STYLE) == 4) {
+                    e.putInt(KEY_JOYSTICK_STYLE, 3); // travelling dot: its dot at rest
+                }
+                e.apply();
+            }
             if (!mPrefs.contains(KEY_FAV_MARK) && mPrefs.contains("favourite_mark")) {
                 int old = mPrefs.getInt("favourite_mark", DEFAULT_FAV_MARK);
                 mPrefs.edit().putInt(KEY_FAV_MARK, old == 3 ? FAV_MARK_OFF : old).apply();

@@ -752,33 +752,9 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                 Settings.KEY_HALO_STYLE, Settings.DEFAULT_HALO_STYLE);
         bindPicker(mBottomLayoutRow, mBottomLayoutValue, R.string.setting_bottom_layout, R.array.bottom_layouts,
                 Settings.KEY_BOTTOM_LAYOUT, Settings.DEFAULT_BOTTOM_LAYOUT);
-        // Joystick look: the round looks in Separate; in Split the joystick is a zone, so "Empty" or "Small dot"
-        mJoystickStyleRow.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                final boolean split = isSplit();
-                String[] items = getResources().getStringArray(split ? R.array.joystick_split_styles : R.array.joystick_styles);
-                int current = split ? zoneLook()
-                        : mSettings.getInt(Settings.KEY_JOYSTICK_STYLE, Settings.DEFAULT_JOYSTICK_STYLE);
-                new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
-                        .setTitle(R.string.setting_joystick_style)
-                        .setSingleChoiceItems(PickerPreview.adapter(requireContext(), items, current, split
-                                ? PickerPreview.Kind.ZONE : PickerPreview.Kind.JOYSTICK), current, new android.content.DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(android.content.DialogInterface dialog, int which) {
-                                if (split) {
-                                    mSettings.save(Settings.KEY_ZONE_DOT, which == 1);
-                                    mSettings.save(Settings.KEY_MAGNIFIER_DOT, which == 2);
-                                } else {
-                                    mSettings.save(Settings.KEY_JOYSTICK_STYLE, which);
-                                }
-                                dialog.dismiss();
-                                updateBottomBar();
-                            }
-                        })
-                        .show();
-            }
-        });
+        // Joystick look: one list for both bottom bars (docs/mockups/joystick-looks-unified.png)
+        bindPicker(mJoystickStyleRow, mJoystickStyleValue, R.string.setting_joystick_style, R.array.joystick_styles,
+                Settings.KEY_JOYSTICK_STYLE, Settings.DEFAULT_JOYSTICK_STYLE);
         bindPicker(mJoystickSpeedRow, mJoystickSpeedValue, R.string.setting_joystick_speed, R.array.joystick_speeds,
                 Settings.KEY_JOYSTICK_SPEED, Settings.DEFAULT_JOYSTICK_SPEED);
         bindPicker(mPadStyleRow, mPadStyleValue, R.string.setting_pad_style, R.array.pad_styles,
@@ -1622,13 +1598,6 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
     }
 
     // split joystick look: 0 empty, 1 resting dot, 2 dot at the magnifier while dragging
-    private int zoneLook() {
-        if (mSettings.getBoolean(Settings.KEY_ZONE_DOT)) {
-            return 1;
-        }
-        return mSettings.getBoolean(Settings.KEY_MAGNIFIER_DOT) ? 2 : 0;
-    }
-
     private boolean isSplit() {
         return mSettings.getInt(Settings.KEY_BOTTOM_LAYOUT, Settings.DEFAULT_BOTTOM_LAYOUT) == 1;
     }
@@ -1645,12 +1614,7 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         mGroupPad.setVisibility(mSettings.getBoolean(Settings.KEY_GESTURE_PAD) ? View.VISIBLE : View.GONE);
         mGroupMagnet.setVisibility(mSettings.getBoolean(Settings.KEY_MAGNET) ? View.VISIBLE : View.GONE);
         mGroupSplitLine.setVisibility(split ? View.VISIBLE : View.GONE);
-        if (split) {
-            String[] looks = getResources().getStringArray(R.array.joystick_split_styles);
-            mJoystickStyleValue.setText(looks[zoneLook()]);
-        } else {
-            showPickerValue(mJoystickStyleValue, R.array.joystick_styles, Settings.KEY_JOYSTICK_STYLE, Settings.DEFAULT_JOYSTICK_STYLE);
-        }
+        showPickerValue(mJoystickStyleValue, R.array.joystick_styles, Settings.KEY_JOYSTICK_STYLE, Settings.DEFAULT_JOYSTICK_STYLE);
         mBottomBarPreview.refresh();
     }
 
@@ -1739,8 +1703,6 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         mSettings.save(Settings.KEY_RECENTS, Settings.DEFAULT_RECENTS);
         mSettings.save(Settings.KEY_NEW_APPS, Settings.DEFAULT_NEW_APPS);
         mSettings.save(Settings.KEY_TODAY_CARD, Settings.DEFAULT_TODAY_CARD);
-        mSettings.save(Settings.KEY_MAGNIFIER_DOT, Settings.DEFAULT_MAGNIFIER_DOT);
-        mSettings.save(Settings.KEY_ZONE_DOT, Settings.DEFAULT_ZONE_DOT);
         mSettings.save(Settings.KEY_BOTTOM_LAYOUT, Settings.DEFAULT_BOTTOM_LAYOUT);
         mSettings.save(Settings.KEY_JOYSTICK_SPEED, Settings.DEFAULT_JOYSTICK_SPEED);
         mSettings.save(Settings.KEY_PAD_STYLE, Settings.DEFAULT_PAD_STYLE);

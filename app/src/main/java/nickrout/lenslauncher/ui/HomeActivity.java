@@ -606,16 +606,18 @@ public class HomeActivity extends BaseActivity implements Observer {
             pp.setMarginStart(leftHanded ? edge + third : edge);
             pp.setMarginEnd(leftHanded ? edge : edge + third);
             mPad.setLayoutParams(pp);
-            mJoystick.setStyle(JoystickView.Style.ZONE);
+            mJoystick.setZone(true); // same look as Separate, in the middle of the third
             mJoystick.setDividerOnRight(leftHanded);
             mJoystick.setShowDivider(mSettings.getBoolean(Settings.KEY_SPLIT_LINE));
             mJoystick.setInert(!joystickOn);
-            mJoystick.setShowZoneDot(joystickOn && mSettings.getBoolean(Settings.KEY_MAGNIFIER_DOT));
-            mJoystick.setShowRestDot(joystickOn && mSettings.getBoolean(Settings.KEY_ZONE_DOT));
+            if (!joystickOn) {
+                mJoystick.setStyle(JoystickView.Style.EMPTY); // switched off: only the middle line stays
+            }
             mJoystick.setVisibility(View.VISIBLE); // holds the middle line even with the joystick off
         } else {
             jp.width = (int) getResources().getDimension(R.dimen.home_joystick_size);
             mJoystick.setLayoutParams(jp);
+            mJoystick.setZone(false);
             mJoystick.setShowDivider(true);
             mJoystick.setInert(false);
             mJoystick.setVisibility(joystickOn ? View.VISIBLE : View.GONE);

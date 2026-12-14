@@ -38,8 +38,6 @@ class BottomBarPreview @JvmOverloads constructor(
     private var split = false
     private var joystickOn = true
     private var joystickStyle = 0
-    private var dot = false
-    private var restDot = false
     private var padOn = true
     private var padStyle = 0
     private var middleLine = true
@@ -50,8 +48,6 @@ class BottomBarPreview @JvmOverloads constructor(
         split = s.getInt(Settings.KEY_BOTTOM_LAYOUT, Settings.DEFAULT_BOTTOM_LAYOUT) == 1
         joystickOn = s.getBoolean(Settings.KEY_JOYSTICK)
         joystickStyle = s.getInt(Settings.KEY_JOYSTICK_STYLE, Settings.DEFAULT_JOYSTICK_STYLE)
-        dot = s.getBoolean(Settings.KEY_MAGNIFIER_DOT)
-        restDot = s.getBoolean(Settings.KEY_ZONE_DOT)
         padOn = s.getBoolean(Settings.KEY_GESTURE_PAD)
         padStyle = s.getInt(Settings.KEY_PAD_STYLE, Settings.DEFAULT_PAD_STYLE)
         middleLine = s.getBoolean(Settings.KEY_SPLIT_LINE)
@@ -99,8 +95,7 @@ class BottomBarPreview @JvmOverloads constructor(
                 val x = if (leftHanded) joyRight else joyLeft
                 canvas.drawLine(x, cy - 14f * d, x, cy + 14f * d, line)
             }
-            if (joystickOn && restDot) canvas.drawCircle((joyLeft + joyRight) / 2f, cy, 3f * d, greyDot)
-            else if (joystickOn && dot) canvas.drawCircle((joyLeft + joyRight) / 2f, cy, 3.5f * d, fill)
+            if (joystickOn) drawJoystick(canvas, (joyLeft + joyRight) / 2f, cy)
         } else if (joystickOn) {
             drawJoystick(canvas, (joyLeft + joyRight) / 2f, cy)
         }
@@ -153,8 +148,8 @@ class BottomBarPreview @JvmOverloads constructor(
             JoystickView.Style.THIN_RING -> {
                 canvas.drawCircle(cx, cy, 15f * d, line); canvas.drawCircle(cx, cy, 3f * d, fill)
             }
-            JoystickView.Style.DOT -> canvas.drawCircle(cx, cy, 3.5f * d, fill)
-            else -> canvas.drawCircle(cx, cy, 7f * d, dashed) // travelling dot's home
+            JoystickView.Style.DOT -> canvas.drawCircle(cx, cy, 3f * d, greyDot)
+            JoystickView.Style.EMPTY -> Unit
         }
     }
 }

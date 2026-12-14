@@ -33,8 +33,8 @@
         <item>Hairline: thin cross, tiny dot</item>
         <item>Classic: ring and big knob</item>
         <item>Thin ring: hairline ring, small dot</item>
-        <item>Dot: just a small dot</item>
-        <item>Travelling dot: the dot moves with the magnifier</item>
+        <item>Dot: a small grey dot</item>
+        <item>Empty: nothing drawn, the joystick still works</item>
     </string-array>
     <string name="setting_crosshair">Crosshair</string>
     <string-array name="crosshair_styles">
@@ -151,11 +151,6 @@
     <string name="setting_magnet_strength">Magnet strength</string>
     <string name="setting_magnet_strength_value">%1$d of 10</string>
     <string name="setting_split_line">Middle line\nThe thin line between the pad and the joystick</string>
-    <string-array name="joystick_split_styles">
-        <item>Empty: nothing drawn, touch anywhere in the third</item>
-        <item>Dot: a small grey dot in the middle of the third</item>
-        <item>Magnifier dot: a dot shows where the magnifier is while you drag</item>
-    </string-array>
     <string-array name="bottom_layouts">
         <item>Separate: the gesture line and a round joystick, side by side</item>
         <item>Split: one bar, the gesture line on two thirds and the joystick on one third</item>
@@ -166,7 +161,6 @@
         <item>Phone screen time (needs Usage access)</item>
     </string-array>
     <string name="halo_source_needs_access">Allow Melancholy Launcher under Usage access, then come back</string>
-    <string name="setting_magnifier_dot">Magnifier dot\nWith the split bar, show a small dot where the magnifier is while you drag</string>
     <string name="app_list_recents">Recent</string>
     <string name="app_list_search_web">Search the web for \u201c%1$s\u201d</string>
     <string name="app_list_search_store">Search Play Store for \u201c%1$s\u201d</string>
