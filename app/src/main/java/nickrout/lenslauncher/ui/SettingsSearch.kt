@@ -15,6 +15,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.widget.NestedScrollView
 import nickrout.lenslauncher.R
+import nickrout.lenslauncher.util.SettingsMatch
 
 /**
  * Settings search: every setting's title and explanation, read once from the settings pages' own layouts, so a new
@@ -23,17 +24,37 @@ import nickrout.lenslauncher.R
  */
 object SettingsSearch {
 
-    class Hit(val page: Int, val section: String, val title: String, val detail: String, val text: String)
+    class Hit(val page: Int, val section: String, val title: String, val detail: String, val text: String, val key: String) {
+        internal lateinit var entry: SettingsMatch.Entry
+    }
+
+    const val PAGE_APPS = 2
 
     // Home and Controls are both fragment_settings; which tab a setting is on follows its section
     private var index: List<Hit>? = null
+    private var names: Map<String, String> = emptyMap() // a title as shown to its string resource name
+
+    // the app's own strings only: getPackageName is not the resources' package in a renamed build
+    private fun string(context: Context, name: String): String? =
+        context.resources.getIdentifier(name, "string", context.packageName).let { if (it == 0) null else context.getString(it) }
 
     private fun build(context: Context): List<Hit> {
         index?.let { return it }
         val out = ArrayList<Hit>()
         val inflater = LayoutInflater.from(context)
         val root = inflater.inflate(R.layout.fragment_settings, null, false)
+        names = SettingsMatch.KEYS.mapNotNull { n -> string(context, n)?.let { it.trim() to n } }.toMap()
         walk(context, root, arrayOf(context.getString(R.string.tab_home)), intArrayOf(SettingsFragment.PAGE_HOME), out)
+        // the Apps tab is a list, not settings rows, but people look for these two here
+        for (id in intArrayOf(R.string.setting_sort_apps, R.string.apps_hide)) {
+            val title = context.getString(id)
+            out.add(Hit(PAGE_APPS, context.getString(R.string.tab_apps), title, "", title, names[title].orEmpty()))
+        }
+        for (h in out) {
+            val choices = SettingsMatch.CHOICES[h.key]?.let { context.resources.getIdentifier(it, "array", context.packageName) } ?: 0
+            h.entry = SettingsMatch.Entry(h.key, h.title,
+                h.detail + if (choices != 0) context.resources.getStringArray(choices).joinToString(" ", " ") else "")
+        }
         index = out
         return out
     }
@@ -58,7 +79,8 @@ object SettingsSearch {
         }
         val title = text.substringBefore('\n')
         val detail = if ('\n' in text) text.substringAfter('\n') else ""
-        out.add(Hit(page[0], section[0], title, detail, text))
+        if (v.id == R.id.text_view_light_page_note || v.id == R.id.text_view_letter_size_default) return // not settings
+        out.add(Hit(page[0], section[0], title, detail, text, names[text].orEmpty()))
     }
 
     // section titles are the small caps labels sitting straight in the page column
@@ -66,12 +88,27 @@ object SettingsSearch {
         v.letterSpacing > 0.05f && v.textSize < 13f * v.resources.displayMetrics.scaledDensity
 
     fun search(context: Context, query: String): List<Hit> {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) return emptyList()
-        val words = q.split(' ').filter { it.isNotBlank() }
-        return build(context)
-            .filter { h -> words.all { w -> h.title.lowercase().contains(w) || h.detail.lowercase().contains(w) } }
-            .sortedBy { h -> if (h.title.lowercase().startsWith(q)) 0 else if (h.title.lowercase().contains(q)) 1 else 2 }
+        val all = build(context)
+        for (h in all) h.entry.yours = nickrout.lenslauncher.util.SettingsPlace.yourWords(context, h.key)
+        val byEntry = all.associateBy { it.entry }
+        return SettingsMatch.search(all.map { it.entry }, query).map { byEntry.getValue(it) }
+    }
+
+    /** You typed [query] and picked [hit]: those words mean this setting from now on. */
+    @JvmStatic
+    fun picked(context: Context, hit: Hit, query: String) {
+        if (hit.key.isNotEmpty()) nickrout.lenslauncher.util.SettingsPlace.rememberWords(context, hit.key, SettingsMatch.toRemember(query, hit.entry))
+    }
+
+    /** What the setting is on now, read off its live row: "On", "Tray: clock on top". Empty when it has no value. */
+    @JvmStatic
+    fun valueOf(pageRoot: View?, hit: Hit): String {
+        val row = pageRoot?.let { find(it, hit.text) } ?: return ""
+        if (row is android.widget.CompoundButton) return row.context.getString(if (row.isChecked) R.string.search_on else R.string.search_off)
+        if (row.isClickable) return "" // something to open, not a choice
+        val box = row.parent as? ViewGroup ?: return ""
+        val value = (0 until box.childCount).map { box.getChildAt(it) }.firstOrNull { it is TextView && it !== row && it.id != View.NO_ID && it.id != R.id.text_view_letter_size_default } as? TextView
+        return value?.text?.toString()?.trim().orEmpty()
     }
 
     /** The title with each matching word in the accent colour. */
@@ -87,6 +124,19 @@ object SettingsSearch {
             }
         }
         return span
+    }
+
+    /**
+     * The setting is hidden because it would do nothing right now: show the one that brings it back instead.
+     * Returns that one's title, or null if there is none on the page.
+     */
+    @JvmStatic
+    fun revealOpener(context: Context, pageRoot: View, hit: Hit): String? {
+        for (name in SettingsMatch.OPENS_WITH[hit.key].orEmpty()) {
+            val text = string(context, name)?.trim() ?: continue
+            if (reveal(pageRoot, Hit(hit.page, hit.section, text, "", text, name))) return text.substringBefore('\n')
+        }
+        return null
     }
 
     /** On the live page: scroll the setting into view and flash it once. False if it is hidden right now. */
@@ -130,7 +180,7 @@ object SettingsSearch {
     }
 
     /** One result row: "Launcher · Bottom bar" above the title. */
-    fun row(context: Context, hit: Hit, query: String, convert: View?): View {
+    fun row(context: Context, hit: Hit, query: String, value: String, convert: View?): View {
         val d = context.resources.displayMetrics.density
         val box = (convert as? LinearLayout) ?: LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -143,9 +193,14 @@ object SettingsSearch {
                 textSize = 15f
                 setTextColor(ContextCompat.getColor(context, R.color.toolbarInk))
             })
+            addView(TextView(context).apply {
+                textSize = 13f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(ContextCompat.getColor(context, R.color.panelMute))
+            })
         }
         (box.getChildAt(0) as TextView).text = hit.section
         (box.getChildAt(1) as TextView).text = highlight(context, hit.title, query)
+        (box.getChildAt(2) as TextView).apply { text = value; visibility = if (value.isEmpty()) View.GONE else View.VISIBLE }
         return box
     }
 }

@@ -5,7 +5,7 @@
 <p align="center">A quiet Android home screen made for one thumb.<br>
 Every app on one screen, a magnifier to pick them, and nothing you did not ask for.</p>
 
-<p align="center"><a href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk"><b>Download the app (APK, 5.5 MB)</b></a><br>
+<p align="center"><a href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk"><b>Download the app (APK, 6 MB)</b></a><br>
 Android 5 or newer. The download starts straight away.<br>
 <a href="https://yaqzans.github.io/melancholy-launcher/">See the website</a></p>
 
@@ -26,13 +26,33 @@ Android 5 or newer. The download starts straight away.<br>
 </p>
 
 
+## New in 3.2.4: it learns your routine
+
+<p align="center">
+<img src="screenshots/suggestion.png" width="200" alt="A green ring on the app you usually open around now">
+<img src="screenshots/routine.png" width="200" alt="Your routine: the habits it found, and yours to teach">
+<img src="screenshots/wallpaper.png" width="200" alt="Your own photo as wallpaper, tried on your home screen first">
+<img src="screenshots/previews.png" width="200" alt="Every look shown on your own home screen before you pick it">
+</p>
+
+You open Uber around 6 on certain days, and the same app first thing every morning. When that time comes, a green ring
+shows up on the app for a few seconds, then goes. It learns this on your phone, from your own days, checks its own
+guesses, and stops for the apps it gets wrong. Everything it found is listed in **Your routine**, where you can confirm,
+skip, teach or leave apps out.
+
+Also new: live previews of every look in Settings, your own photos as wallpaper tried on home first, search in plain
+words, a page with every permission, and a quiet note when a new version is out.
+[Read everything that changed](https://github.com/yaqzans/melancholy-launcher/releases/tag/v3.2.4).
+
 ## Install
 
 1. Tap [Download the app](https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk) on your phone.
 2. Open the downloaded file. If Android asks, allow your browser to install apps (it only asks once).
 3. Press your home button and pick Melancholy, or set it in Settings › Apps › Default apps › Home app.
 
-Updates come the same way: download the new one and open it. Your settings stay.
+Updates come the same way: download the new one and open it. Your settings stay. From 3.2.4 on, the app tells you when
+there is a new version. It is not on the Play Store; if you want your GitHub apps updated in one place,
+[Obtainium](https://github.com/ImranR98/Obtainium) can do it: add `https://github.com/yaqzans/melancholy-launcher`.
 
 ## What it is
 
@@ -57,8 +77,9 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
   groups. On home a group is a box of small icons; tap it (or rest the joystick on it for 2 seconds) and it opens
   like a folder. Hold an empty spot to arrange: your home made big, where you drag apps and groups around, drop one
   app on another to make a group, and pick each group's name, colour and shape.
-- Letters, if you want them (off by default, Settings › Home): a small letter beside the first app of each letter,
-  in the corner or underneath, and the clock shows your letter while you magnify. The size goes from small to big.
+- Letters, if you want them (off by default, Settings › Home): a small letter by the first app of each letter, in the
+  corner, underneath, above or on a line between apps, in several styles, colours and sizes. The clock shows your letter
+  while you magnify.
 
 **One-thumb controls**
 - Joystick in the corner, with pointer acceleration (slow is precise, fast travels far) and a crosshair that shows
@@ -69,13 +90,16 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Switch hands without opening Settings: double tap the empty space left of the clock and the bar flips over.
 
 **Home**
-- Four styles: Classic, Tray, Editorial and Focus row (3 to 6 favourites above the bar).
+- Four styles: Classic, Tray, Editorial and Focus row (3 to 6 apps above the bar: your favourites, or the ones you pick).
 - Favourites: a gold ring, arc, dashes or glow around the apps you mark (hold an app in the app list).
 - Clock: tap the time for alarms, the date for your calendar, the weather for your weather app, the next event to
   open it. Hold any of them for settings.
 - Under the date: your next event, next alarm, battery or a second time zone, and the weather beside it.
 - A white ring around the apps you use most, brighter the more you use them: a plain ring with a gap (the default),
   with a glow too, a glow alone, or a ring of dots. Notification dots and a dot on new apps never cover the rings.
+- Suggestions, if you want them: a green ring on the app you usually open around now, for a few seconds. It learns times,
+  days of the week, what you open first and what comes after what. It needs Usage access and about two weeks.
+- Your own photo as wallpaper: see it behind your real home screen, drag and pinch it until it fits, then set it.
 - Focus hours: during the hours you set, your chosen apps stop at a pause before they open. How strict is up to you:
   Soft (hold 3 seconds to open anyway), Firm (a longer hold each time, and their notifications wait until focus ends)
   or Strict (they need a 4 digit code). Breaks of 5 to 20 minutes, with a nudge to spend them away from the screen,
@@ -95,8 +119,9 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 
 **Settings**
 - Three tabs: Home (what you see), Controls (how you reach apps), Apps (hide, favourites, sort).
-- Search finds any setting by name and jumps to it.
-- Every look (joystick, pad, crosshair, home style) shows a picture of each choice.
+- Search in your own words ("make icons bigger", "stop buzzing") finds the setting, shows what it is set to and jumps to it.
+- Every look shows on a live picture of your own home screen before you pick it.
+- All permissions on one page, to allow or take back.
 - Back up and restore. A short first-run tour, which you can see again from Settings.
 
 
@@ -109,13 +134,18 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 
 ## Privacy and permissions
 
-Nothing is collected and nothing is sent anywhere, with one exception: if you turn on the weather, your **rough**
-location (rounded to about 1 km) is sent to [Open-Meteo](https://open-meteo.com), a free weather service with no
-account. Each permission is optional and only asked for when you switch on the feature that needs it:
+Nothing is collected. What it learns about your routine stays on your phone. The internet is used for two things only:
+
+- **Weather**, if you turn it on: your **rough** location (rounded to about 1 km) is sent to
+  [Open-Meteo](https://open-meteo.com), a free weather service with no account.
+- **New versions**: once a day the app asks GitHub for the number of the latest release. It sends nothing about you, and you
+  can switch it off in Settings › Home › Launcher.
+
+Each permission is optional and only asked for when you switch on the feature that needs it:
 
 | Permission | Used for |
 |---|---|
-| Usage access | Usage rings from your phone's screen time, and the Today card |
+| Usage access | Suggestions, usage rings from your phone's screen time, time limits and the Today card |
 | Notification access | Dots on apps with notifications waiting, and holding back focus apps' notifications until focus ends (Firm and Strict). Nothing is read aloud or stored |
 | Accessibility | Lets the gesture line lock the phone and open notifications, and (Firm, Strict and time limits) notices which app comes to the front so the pause can catch it. It reads nothing on screen |
 | Calendar | Your next event under the date, and the calendar card |

@@ -168,12 +168,18 @@ public class BitmapUtil {
 
     // Get round bitmap from app package name (with res id)
     public static Bitmap packageNameToBitmap(Context context, PackageManager packageManager, String packageName, int resId) {
+        return packageNameToBitmap(packageManager, packageName, resId,
+                new Settings(context).getInt(Settings.KEY_ICON_STYLE, Settings.DEFAULT_ICON_STYLE));
+    }
+
+    // the same in a given icon style (0 original colours, 1 monochrome)
+    public static Bitmap packageNameToBitmap(PackageManager packageManager, String packageName, int resId, int iconStyle) {
         Drawable drawable = packageNameToDrawable(packageManager, packageName, resId);
         if (drawable == null) {
             return null;
         }
         try {
-            if (new Settings(context).getInt(Settings.KEY_ICON_STYLE, Settings.DEFAULT_ICON_STYLE) == 1) {
+            if (iconStyle == 1) {
                 return monochromeIcon(drawable, ROUND_ICON_SIZE_PX);
             }
             return roundIcon(drawable, ROUND_ICON_SIZE_PX);

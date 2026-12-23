@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- your real home, redrawn after every change; first thing on the Home and Controls pages, and scrolls away with them -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/home_picture_card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="16dp"
+    android:layout_marginEnd="16dp"
+    android:layout_marginBottom="8dp"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:id="@+id/home_picture_fold"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:background="?android:attr/selectableItemBackground"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/preview_title"
+            android:textColor="@color/panelMute"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/home_picture_fold_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/preview_hide"
+            android:textColor="@color/panelMute"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <nickrout.lenslauncher.ui.HomePictureView
+        android:id="@+id/home_picture"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

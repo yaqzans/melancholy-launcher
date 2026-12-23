@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Choosing the focus row: the row on top, then the app drawer with a tick box on every app -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/focus_pick_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/panelBg"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:id="@+id/focus_pick_column"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:layout_marginTop="28dp"
+            android:layout_marginEnd="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="-0.02"
+                android:text="@string/focus_pick_title"
+                android:textColor="@color/panelInk"
+                android:textSize="30sp"/>
+
+            <TextView
+                android:id="@+id/focus_pick_done"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/app_row_bg"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/setup_done"
+                android:textColor="@color/brandAccent"
+                android:textSize="16sp"/>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/focus_pick_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="@color/panelMute"
+            android:textSize="14sp"/>
+
+        <!-- the row as it will be on home, one place per app; tap one to take it out -->
+        <LinearLayout
+            android:id="@+id/focus_pick_places"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="6dp"
+            android:orientation="horizontal"/>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/focus_pick_list"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingStart="20dp"
+            android:paddingEnd="44dp"
+            android:paddingBottom="12dp"
+            android:scrollbars="none"/>
+
+        <EditText
+            android:id="@+id/focus_pick_search"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/panel_search_bg"
+            android:drawableStart="@android:drawable/ic_menu_search"
+            android:drawablePadding="8dp"
+            android:drawableTint="@color/panelMute"
+            android:imeOptions="actionDone"
+            android:inputType="text"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:singleLine="true"
+            android:textColor="@color/panelInk"
+            android:textColorHint="@color/panelMute"
+            android:textSize="15sp"/>
+    </LinearLayout>
+
+    <!-- wave scroller: on the lower part of the screen, where the thumb is -->
+    <nickrout.lenslauncher.ui.AlphabetStripView
+        android:id="@+id/focus_pick_strip"
+        android:layout_width="220dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:layout_marginTop="190dp"
+        android:layout_marginBottom="80dp"/>
+</FrameLayout>

@@ -39,12 +39,19 @@ object PickerPreview {
 
     /** The adapter for AlertDialog.Builder.setSingleChoiceItems(adapter, checked, listener). */
     @JvmStatic
-    fun adapter(context: Context, items: Array<String>, checked: Int, kind: Kind): BaseAdapter = object : BaseAdapter() {
+    fun adapter(context: Context, items: Array<String>, checked: Int, kind: Kind, choices: IntArray?): Choices =
+        Choices(context, items, checked, kind, choices)
+
+    class Choices(private val context: Context, private val items: Array<String>, checked: Int, private val kind: Kind,
+                  private val choices: IntArray?) : BaseAdapter() {
+        var checked = checked
+            set(value) { field = value; notifyDataSetChanged() }
+
         override fun getCount() = items.size
         override fun getItem(position: Int) = items[position]
         override fun getItemId(position: Int) = position.toLong()
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-            row(context, items[position], position == checked, kind, position)
+            row(context, items[position], position == checked, kind, choices?.get(position) ?: position)
     }
 
     private fun row(context: Context, item: String, on: Boolean, kind: Kind, index: Int): View {

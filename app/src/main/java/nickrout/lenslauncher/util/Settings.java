@@ -27,12 +27,21 @@ public class Settings {
     public static final boolean DEFAULT_PAD_HAPTICS = true;
     public static final boolean DEFAULT_LEFT_HANDED = false;
     public static final boolean DEFAULT_APP_NAMES = false;
+    public static final String KEY_SUGGESTIONS = "suggestions"; // a soft green glow on the app you usually open around now
+    public static final boolean DEFAULT_SUGGESTIONS = true;
+    public static final String KEY_COOL_DOWN = "cool_down"; // apps opened 8+ times in the last hour fade a little
+    public static final boolean DEFAULT_COOL_DOWN = false;
     public static final String KEY_TRAY_LETTERS = "tray_letters"; // a small letter on the first app of each letter
     public static final boolean DEFAULT_TRAY_LETTERS = false; // off: there for those who want it (Settings › Home)
     public static final String KEY_LETTER_SIZE = "tray_letter_size"; // 1 (small) .. 10 (big)
     public static final int DEFAULT_LETTER_SIZE = 5;
-    public static final String KEY_LETTER_PLACE = "tray_letter_place"; // 0 top corner, 1 under the app
+    public static final String KEY_LETTER_PLACE = "tray_letter_place"; // 0 top corner, 1 under the app, 2 above it, 3 between apps (a line before the first app, letter on top)
     public static final int DEFAULT_LETTER_PLACE = 0;
+    // docs/mockups/letter-styles-all.html: 0 plain, 1 bold, 2 big, 3 badge, 4 with a line; plain is the default
+    public static final String KEY_LETTER_STYLE = "tray_letter_style";
+    public static final int DEFAULT_LETTER_STYLE = 0;
+    public static final String KEY_LETTER_COLOR = "tray_letter_color"; // 0 accent, 1 white, 2 gold, 3 grey
+    public static final int DEFAULT_LETTER_COLOR = 0;
     public static final int DEFAULT_JOYSTICK_STYLE = 0; // JoystickView.Style.HAIRLINE
     public static final int DEFAULT_PAD_STYLE = 0;      // GesturePadView.Style.HAIRLINE
     public static final int DEFAULT_JOYSTICK_SPEED = 1; // 0 slow (2x), 1 normal (3x), 2 fast (4x)
@@ -114,7 +123,11 @@ public class Settings {
     public static final String KEY_FOCUS_ROW_SIZE = "focus_row_size"; // 0 small, 1 medium, 2 large, 3 extra large
     public static final int DEFAULT_FOCUS_ROW_SIZE = 1;
     public static final String KEY_FOCUS_ROW_COUNT = "focus_row_count"; // 0..3 = 3..6 apps
+    // the apps picked for the focus row, as app identifiers in the order picked; empty = favourites, then recent apps
+    public static final String KEY_FOCUS_ROW_APPS = "focus_row_apps";
     public static final int DEFAULT_FOCUS_ROW_COUNT = 1;
+    // 0 favourites then recent apps, 1 the apps picked. The picks stay when switching back and forth.
+    public static final String KEY_FOCUS_ROW_MODE = "focus_row_mode";
     public static final String KEY_LAST_ROW = "last_row"; // a short last row of the grid: 0 left, 1 centre, 2 right
     public static final int DEFAULT_LAST_ROW = 0;
     public static final String KEY_FOCUS = "focus_hours";
@@ -143,6 +156,8 @@ public class Settings {
     public static final String KEY_SEARCH_BOTTOM = "search_bottom";
     public static final String KEY_AUTO_OPEN = "auto_open";
     public static final String KEY_RECENTS = "recents";
+    public static final String KEY_UPDATE_CHECK = "update_check"; // ask GitHub once a day for the latest version (Updates)
+    public static final boolean DEFAULT_UPDATE_CHECK = true;
     public static final String KEY_NEW_APPS = "new_apps_section"; // app list: apps installed in the last 24 hours
     public static final boolean DEFAULT_NEW_APPS = true;
     public static final long NEW_APPS_WINDOW = 24L * 60 * 60 * 1000;
@@ -171,7 +186,30 @@ public class Settings {
         mContext = context;
     }
 
+    // Pictures in Settings of a look that is not chosen yet (ui/HomePicture.kt): while one is being drawn, the main thread
+    // reads these values instead of the saved ones and writes nothing. Other threads always see the real settings.
+    private static java.util.Map<String, Object> sTried = null;
+
+    public static void startTrying(java.util.Map<String, Object> tried) {
+        sTried = tried;
+    }
+
+    /** True while a picture is being drawn with a pretend value for this setting. */
+    public static boolean isTried(String name) {
+        return sTried != null && sTried.containsKey(name);
+    }
+
+    public static void stopTrying() {
+        sTried = null;
+    }
+
     private SharedPreferences sharedPreferences() {
+        SharedPreferences real = realPreferences();
+        return sTried != null && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+                ? new TryPrefs(real, sTried) : real;
+    }
+
+    private SharedPreferences realPreferences() {
         if (mPrefs == null) {
             mPrefs = PreferenceManager.getDefaultSharedPreferences(mContext);
             if (!mPrefs.contains("joystick_looks_v3")) {
@@ -311,6 +349,10 @@ public class Settings {
             return sharedPreferences().getBoolean(name, DEFAULT_APP_NAMES);
         } else if (name.equals(KEY_FREE_MODE)) {
             return sharedPreferences().getBoolean(name, DEFAULT_FREE_MODE);
+        } else if (name.equals(KEY_COOL_DOWN)) {
+            return sharedPreferences().getBoolean(name, DEFAULT_COOL_DOWN);
+        } else if (name.equals(KEY_SUGGESTIONS)) {
+            return sharedPreferences().getBoolean(name, DEFAULT_SUGGESTIONS);
         } else if (name.equals(KEY_TRAY_LETTERS)) {
             return sharedPreferences().getBoolean(name, DEFAULT_TRAY_LETTERS);
         } else if (name.equals(KEY_MAGNIFIER_DOT)) {
@@ -329,6 +371,8 @@ public class Settings {
             return sharedPreferences().getBoolean(name, DEFAULT_SEARCH_BOTTOM);
         } else if (name.equals(KEY_AUTO_OPEN)) {
             return sharedPreferences().getBoolean(name, DEFAULT_AUTO_OPEN);
+        } else if (name.equals(KEY_UPDATE_CHECK)) {
+            return sharedPreferences().getBoolean(name, DEFAULT_UPDATE_CHECK);
         } else if (name.equals(KEY_NEW_APPS)) {
             return sharedPreferences().getBoolean(name, DEFAULT_NEW_APPS);
         } else if (name.equals(KEY_RECENTS)) {
@@ -347,6 +391,47 @@ public class Settings {
     // back to the default (getters fall back to defaults for missing keys)
     public void remove(String name) {
         sharedPreferences().edit().remove(name).apply();
+    }
+
+    /** How many apps the focus row holds (3 to 6). */
+    public int focusRowSize() {
+        return 3 + Math.max(0, Math.min(3, getInt(KEY_FOCUS_ROW_COUNT, DEFAULT_FOCUS_ROW_COUNT)));
+    }
+
+    /** The apps picked for the focus row, in order. */
+    public java.util.List<String> focusRowPicked() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String id : getString(KEY_FOCUS_ROW_APPS).split(",")) {
+            if (!id.trim().isEmpty()) out.add(id.trim());
+        }
+        return out;
+    }
+
+    /** True when the row shows the apps you pick (picks made before this setting existed count as yes). */
+    public boolean focusRowPicks() {
+        return getInt(KEY_FOCUS_ROW_MODE, focusRowPicked().isEmpty() ? 0 : 1) == 1;
+    }
+
+    /** The letter style in use: the one chosen, or the nearest one that exists where the letters sit. */
+    public int letterStyle() {
+        return SettingsRules.letterStyle(getInt(KEY_LETTER_PLACE, DEFAULT_LETTER_PLACE), getInt(KEY_LETTER_STYLE, DEFAULT_LETTER_STYLE));
+    }
+
+    /** The home layout in use: Editorial is only its header, so without a clock it is Classic. */
+    public int homeStyle() {
+        int style = getInt(KEY_HOME_STYLE, DEFAULT_HOME_STYLE);
+        return style == 2 && !getBoolean(KEY_SHOW_CLOCK) ? 0 : style;
+    }
+
+    /** What SettingsRules needs to know; the light page is the screen's own (Settings can follow the system). */
+    public SettingsRules.State rulesState(boolean lightPage, boolean suggestionsOn) {
+        AppSorter.SortType sort = getSortType();
+        return new SettingsRules.State(getBoolean(KEY_SHOW_CLOCK), getInt(KEY_CLOCK_SUBTITLE, DEFAULT_CLOCK_SUBTITLE),
+                homeStyle(), focusRowPicks(), getBoolean(KEY_FREE_MODE),
+                sort == AppSorter.SortType.LABEL_ASCENDING || sort == AppSorter.SortType.LABEL_DESCENDING,
+                getBoolean(KEY_TRAY_LETTERS), getBoolean(KEY_USAGE_RINGS), getBoolean(KEY_JOYSTICK), getBoolean(KEY_GESTURE_PAD),
+                getBoolean(KEY_MAGNET), getInt(KEY_BOTTOM_LAYOUT, DEFAULT_BOTTOM_LAYOUT) == 1, lightPage, suggestionsOn,
+                getInt(KEY_FOCUS_BREAKS, DEFAULT_FOCUS_BREAKS), sort == AppSorter.SortType.THUMB_REACH);
     }
 
     public int getInt(String name, int defaultValue) {

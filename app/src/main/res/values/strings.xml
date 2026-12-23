@@ -85,7 +85,7 @@
     <string name="setup_home">Default home app</string>
     <string name="setup_home_why">So this launcher opens when you press home</string>
     <string name="setup_usage">Usage access</string>
-    <string name="setup_usage_why">Usage rings from your phone\'s screen time, and the Today card</string>
+    <string name="setup_usage_why">Suggestions, usage rings from your phone\'s screen time, and the Today card</string>
     <string name="setup_notifications">Notification access</string>
     <string name="setup_notifications_why">Dots on apps with notifications waiting. Nothing is read aloud or sent anywhere</string>
     <string name="setup_accessibility">Accessibility</string>
@@ -144,7 +144,34 @@
     <string name="setting_letter_place">Where the letter sits</string>
     <string-array name="letter_places">
         <item>Top corner: up and left of the first app</item>
-        <item>Underneath: below the first app, where names go</item>
+        <item>Underneath: below the first app</item>
+        <item>Above: straight above the first app</item>
+        <item>Between apps: a line before each letter\'s first app, the letter on top</item>
+    </string-array>
+    <string name="setting_try_wallpaper">Wallpaper from your photos\nPick a photo and see your home screen with it behind. Drag and pinch the photo until it fits, then set it. Home screen only</string>
+    <string name="setting_light_page_note">Wallpaper and background\nLight mode has its own page colour and covers them. Tap to switch to dark</string>
+    <string name="wallpaper_preview_loading">Opening photo</string>
+    <string name="wallpaper_preview_setting">Setting</string>
+    <string name="wallpaper_preview_cancel">Cancel</string>
+    <string name="wallpaper_preview_set">Set</string>
+    <string name="wallpaper_preview_done">Home wallpaper set</string>
+    <string name="wallpaper_preview_done_light">Home wallpaper set. Light mode covers it, so you will see it in dark mode</string>
+    <string name="wallpaper_preview_failed">Could not open that photo</string>
+    <string name="wallpaper_preview_not_set">Could not set that wallpaper</string>
+    <string name="setting_letter_style">Letter style</string>
+    <string-array name="letter_styles">
+        <item>Plain: a small letter</item>
+        <item>Bold: bigger and heavier</item>
+        <item>Big: large, with an outline</item>
+        <item>Badge: the letter in a small circle</item>
+        <item>With a line: a short line points to the app</item>
+    </string-array>
+    <string name="setting_letter_color">Letter colour</string>
+    <string-array name="letter_colors">
+        <item>Accent: your highlight colour</item>
+        <item>White (dark in light mode)</item>
+        <item>Gold</item>
+        <item>Grey: quiet, like app names</item>
     </string-array>
     <string name="setting_letter_size_value">%1$d of 10</string>
     <string name="setting_letter_size_default">Default</string>
@@ -359,7 +386,19 @@
         <item>5 apps</item>
         <item>6 apps</item>
     </string-array>
-    <string name="setting_focus_row_how">Your favourites go first, then recent apps fill the rest. To add or remove one, hold it in the app list and choose Add to favourites or Remove from favourites.</string>
+    <string name="setting_focus_row_apps">Which apps</string>
+    <string name="focus_row_apps_auto">Favourites, then recent apps</string>
+    <string name="focus_row_apps_picked">Apps I pick</string>
+    <string name="setting_focus_row_pick">Choose apps</string>
+    <string name="focus_row_pick_none">None yet. Tap to open your apps</string>
+    <string name="focus_pick_title">Focus row</string>
+    <string name="focus_pick_count">%1$d of %2$d picked</string>
+    <string name="focus_pick_full">%1$d of %2$d, the row is full. Take one out to swap</string>
+    <string name="focus_pick_take_out">%1$s, tap to take out</string>
+    <string name="focus_pick_no_match">No app by that name</string>
+    <string name="focus_pick_state_on">picked</string>
+    <string name="focus_pick_state_off">not picked</string>
+    <string name="focus_pick_state_full">not picked, the row is full</string>
     <string-array name="focus_row_sizes">
         <item>Small</item>
         <item>Medium</item>
@@ -480,6 +519,19 @@
     </string-array>
     <string name="clock_next_alarm">Alarm %1$s</string>
     <string name="clock_no_alarm">No alarm set</string>
+    <!-- Pictures of home inside Settings -->
+    <string name="preview_use">Use this</string>
+    <string name="preview_title">Your home</string>
+    <string name="preview_show">Show</string>
+    <string name="preview_hide">Hide</string>
+    <string name="preview_description">Picture of your home screen with this choice</string>
+    <string name="preview_note_marks">A few apps wear example marks here, so you can see each one</string>
+    <string name="preview_note_wallpaper">Your wallpaper shows here as its main colour only</string>
+    <string name="preview_note_weather">Example weather, until you allow your location</string>
+    <string name="preview_note_event">Example event, until you allow your calendar</string>
+    <string name="preview_example_event">Lunch with Sam  ·  1:00 pm</string>
+    <string name="preview_new_background">The new colour</string>
+    <string name="preview_old_background">What you have now</string>
     <string name="clock_battery">Battery %1$d%%</string>
     <string name="clock_battery_charging">Battery %1$d%%, charging</string>
     <string-array name="accent_names">
@@ -532,6 +584,8 @@
     <string name="settings_title">Settings</string>
     <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_none">No setting matches that</string>
+    <string name="settings_search_change_first">Change %2$s first. %1$s does nothing until then</string>
+    <string name="settings_search_letters_sort">Letters need your apps in order of name. Change the order here first</string>
     <string name="settings_search_hidden">That setting shows once the switch above it is on</string>
 
     <!-- Settings Strings -->
@@ -544,6 +598,17 @@
     <string name="setting_vibrate_app_launch">Vibrate on app launch\nA tick when you lift your finger to open an app</string>
     <string name="setting_show_name_app_hover">Show name on app hover\nThe name of the app under your finger appears above it</string>
     <string name="setting_show_touch_selection">Show touch circle\nA ring in the highlight colour where your finger is</string>
+    <string name="setting_suggestions">Suggestions\nA green ring comes up for a few seconds on the app you usually open around now, then goes. If you have not opened the app yet, it can come back while that time lasts. It goes over your last weeks once a day: the times that stick out for each app, on which days, what you open first and what comes after what. Needs Usage access. Any app but focus apps and apps with a limit. Stays on this phone</string>
+    <string name="setting_suggestions_learned">Your routine\nThe habits it found, a place to teach it yours, and the apps to leave out</string>
+    <string name="suggestions_every_day">every day</string>
+    <string name="suggestions_how">How it decides: for every app it looks at the past weeks and asks how often you opened it within the hour from this very time on, on this day of the week, and right after what you just used. Then it compares that with how much you use the app at any other moment, so an app you open all day needs a time that really stands out. A day of the week counts on its own once it has seen it four times. It also checks its own guesses against what you really did, and stops for an app when they do not come true. Alarms, calls and apps opened by other apps do not count.</string>
+    <string name="usage_access_title">Needs Usage access</string>
+    <string name="usage_access_why">This learns from Android\'s record of which apps you open and when. Find Melancholy in the next list and turn it on. What it learns stays on this phone.</string>
+    <string name="usage_access_not_now">Not now</string>
+    <string name="usage_access_open">Open settings</string>
+    <string name="suggestions_forget">Forget all</string>
+    <string name="setting_cool_down">Cool-down\nAn app you have opened 8 times in the last hour fades a little, as a quiet nudge to put the phone down</string>
+    <string name="suggestions_off">Suggestions are off.</string>
     <string name="setting_show_new_app_tag">New app dot\nA dot under apps installed in the last 12 hours that you have not opened yet</string>
     <string name="setting_background_color">Background colour</string>
     <string name="setting_highlight_color">Highlight colour</string>
@@ -593,4 +658,119 @@
     <string name="pro">PRO</string>
     <string name="get_pro">Melancholy Launcher</string>
 
+    <!-- Your routine -->
+    <string name="routine_title">Your routine</string>
+    <string name="routine_reading">Reading your last weeks</string>
+    <plurals name="routine_record">
+        <item quantity="one">Learned from %1$d day and %2$d opens. All of it stays on this phone.</item>
+        <item quantity="other">Learned from %1$d days and %2$d opens. All of it stays on this phone.</item>
+    </plurals>
+    <string name="routine_sure">Sure of these: they get the ring</string>
+    <string name="routine_now">Ringed now</string>
+    <string name="routine_around">%1$s, around %2$s</string>
+    <string name="routine_between">%1$s, between %2$s and %3$s</string>
+    <string name="routine_first">First thing when you pick up the phone after a while</string>
+    <string name="routine_after">Right after %1$s</string>
+    <string name="routine_headphones">After you connect headphones</string>
+    <string name="routine_seen">On %1$d of the last %2$d such days</string>
+    <string name="routine_seen_times">%1$d of the last %2$d times</string>
+    <string name="routine_none">Nothing yet</string>
+    <string name="routine_none_why">It needs at least two weeks of use before it says anything, and about a month for something you do once a week. You can also teach it a habit</string>
+    <string name="routine_watching">Still watching</string>
+    <string name="routine_maybe">%1$d of %2$d such days so far. Not enough to be sure, so no ring yet</string>
+    <string name="routine_left">Known, but left out on purpose</string>
+    <string name="routine_left_limit">Has a daily limit</string>
+    <string name="routine_left_focus">A focus app</string>
+    <string name="routine_test">Tested on your last 7 days</string>
+    <string name="routine_testing">Playing your last 7 days again</string>
+    <string name="routine_quiet">It would have stayed quiet</string>
+    <string name="routine_score">Right %1$d of %2$d times</string>
+    <string name="routine_score_app">Right %1$d of the %2$d times it would have had the ring</string>
+    <string name="routine_test_how">Each day played again, knowing only the days before it. Right means you opened the app within the hour</string>
+    <string name="routine_show">Show me the ring</string>
+    <string name="routine_show_note">This is how a suggestion looks, for a few seconds</string>
+    <string name="routine_forget_ask">Forget everything it has learned and everything you taught it, and start again?</string>
+    <string name="routine_one_day">%1$ss</string>
+    <string name="routine_two_days">%1$s and %2$s</string>
+    <string name="routine_days_run">%1$s to %2$s</string>
+
+    <!-- Permissions -->
+    <string name="settings_group_permissions">Permissions</string>
+    <string name="setting_permissions">All permissions</string>
+    <string name="perm_summary">%1$d of %2$d allowed. See, allow or take back each one</string>
+    <string name="perm_title">Permissions</string>
+    <string name="perm_intro">Everything this launcher may use. All of it is optional: home works without any. Tap one to change it.</string>
+    <string name="perm_allow_all">Allow all</string>
+    <string name="perm_off_all">Turn all off</string>
+    <string name="perm_yours">You decide</string>
+    <string name="perm_on">Allowed</string>
+    <string name="perm_off">Off</string>
+    <string name="perm_usage_why">Suggestions, Cool-down, daily limits, usage rings by screen time, and the Today card. Which apps you open and when, never what you do in them</string>
+    <string name="perm_notifications_why">Dots on apps with notifications, and holding them back in focus hours. Never what they say</string>
+    <string name="perm_accessibility_why">Lock the phone and open notifications with a swipe, and stop focus apps opened from outside home. Reads nothing on your screen</string>
+    <string name="perm_calendar_why">Your next event under the date, and the calendar card</string>
+    <string name="perm_location_why">The weather on home. A rough area (about 1 km) is sent to Open-Meteo, the free weather service, and nowhere else</string>
+    <string name="perm_greyed">Will not switch on?</string>
+    <string name="perm_greyed_title">Allow restricted settings</string>
+    <string name="perm_greyed_how">Android can block Notification access and Accessibility for apps installed from a file. Tap here for App info, then the three dots at the top, then Allow restricted settings</string>
+    <string name="perm_always">Always on</string>
+    <string-array name="perm_always_list">
+        <item>See your apps|To show them on home</item>
+        <item>Internet|The weather, when you use it, and asking GitHub once a day for the latest version, which you can switch off</item>
+        <item>Set the wallpaper|Only when you press Set</item>
+        <item>Open the notification shade|For the swipe down</item>
+        <item>Ask to uninstall an app|Android still asks you each time</item>
+    </string-array>
+    <string name="perm_off_ask">Android opens the switch for each of these, one after the other:\n\n%1$s\n\nWhat needs them stops until you allow them again. Your settings stay.</string>
+    <string name="perm_go">Go on</string>
+    <string name="perm_hint_on">%1$s: find Melancholy, turn it on, then come back</string>
+    <string name="perm_hint_off">%1$s: find Melancholy, turn it off, then come back</string>
+    <string name="perm_hint_app">Tap Permissions, then change: %1$s</string>
+
+    <!-- wallpaper -->
+    <string name="wallpaper_preview_other">Other photo</string>
+    <string name="wallpaper_preview_hint">Drag or pinch the photo. Double tap to reset</string>
+    <string name="wallpaper_which">Which wallpaper?</string>
+    <string-array name="wallpaper_ways">
+        <item>One of my photos, tried on home first</item>
+        <item>Android\'s own wallpapers</item>
+        <item>Keep the one I have</item>
+    </string-array>
+
+    <string name="routine_charger">After you connect the charger</string>
+    <string name="routine_told">You told it so</string>
+    <string name="routine_right">Confirm</string>
+    <string name="routine_teach">Teach it a habit</string>
+    <string name="routine_teach_app">Which app?</string>
+    <string name="routine_teach_days">%1$s: which days?</string>
+    <string name="routine_teach_from">From</string>
+    <string name="routine_teach_to">Until</string>
+    <string name="routine_teach_order">The end has to come after the start, and before 4 am</string>
+    <string name="routine_next">Next</string>
+    <string name="routine_yes">Yes, that is a habit</string>
+    <string name="routine_keep">Keep</string>
+    <string name="routine_untell">Take it back</string>
+    <string name="routine_never_ask">Leave this app out</string>
+    <string name="why_time">Your usual time</string>
+    <string name="why_first">First thing after a break</string>
+    <string name="why_after">What usually comes next</string>
+    <string name="why_headphones">After headphones</string>
+    <string name="why_charging">After the charger</string>
+
+    <string name="search_on">On</string>
+    <string name="search_off">Off</string>
+    <string name="search_none">Nothing fits that. Try another word for it, such as size, colour, clock or vibrate</string>
+
+    <string name="routine_skip">Not this one</string>
+    <string name="routine_skipped">Skipped habits</string>
+    <string name="routine_bring_back">Bring back</string>
+    <string name="routine_out">Leave out of learning</string>
+    <string name="routine_out_top">My most used apps</string>
+    <string name="routine_out_top_line">The 5 you open most, right now: %1$s</string>
+    <string name="routine_out_top_none">none yet</string>
+    <string name="routine_out_pick">Apps I choose</string>
+    <string name="routine_out_pick_none">None. Nothing is recorded about the apps you put here</string>
+    <string name="routine_doubted">On %1$d of %2$d such days, but its last guesses did not come true, so no ring for now</string>
+    <string name="setting_updates">Tell me about new versions\nAsks GitHub once a day for the latest version number and shows a line here when there is a newer one. Sends nothing about you, and never installs by itself</string>
+    <string name="update_note">Version %1$s is out. See what\'s new</string>
 </resources>

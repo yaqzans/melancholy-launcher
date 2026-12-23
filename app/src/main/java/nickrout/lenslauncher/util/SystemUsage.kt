@@ -148,7 +148,8 @@ object SystemUsage {
     }
 
     // local midnight, [daysFromToday] days away (0 = today, -1 = yesterday)
-    private fun midnight(daysFromToday: Int): Long = java.util.Calendar.getInstance().apply {
+    @JvmStatic
+    fun midnight(daysFromToday: Int): Long = java.util.Calendar.getInstance().apply {
         add(java.util.Calendar.DAY_OF_YEAR, daysFromToday)
         set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
         set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)

@@ -96,11 +96,14 @@ class GesturePadView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
     }
 
-    fun playHint() {
+    fun canHint(): Boolean = style != Style.INVISIBLE && width > 0 && visibility == VISIBLE && !tracking
+
+    @JvmOverloads
+    fun playHint(delay: Long = 700) {
         if (style == Style.INVISIBLE || width == 0) return
         android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1300
-            startDelay = 700
+            startDelay = delay
             interpolator = android.view.animation.AccelerateDecelerateInterpolator()
             addUpdateListener { hintPos = it.animatedValue as Float; invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {

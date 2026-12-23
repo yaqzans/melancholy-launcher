@@ -11,14 +11,24 @@ def keysPath = localProps.getProperty('release.keys')
 if (keysPath != null && file(keysPath).exists()) file(keysPath).withInputStream { releaseKeys.load(it) }
 
 android {
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                maxHeapSize = '1g'
+                maxParallelForks = 4
+                systemProperty 'maven.repo.local', "${gradle.gradleUserHomeDir}/robolectric" // its Android jar, next to Gradle's own
+            }
+        }
+    }
     namespace "nickrout.lenslauncher"
     compileSdk 36
     defaultConfig {
         applicationId "com.yaqzans.melancholy"
         minSdkVersion 21
         targetSdkVersion 36
-        versionCode 55
-        versionName "3.2.3"
+        versionCode 56
+        versionName "3.2.4"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -50,11 +60,13 @@ dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20231013'
+    testImplementation 'org.robolectric:robolectric:4.16.1' // draws the real home view on the PC, for the combination tests
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.cardview:cardview:1.0.0'
     implementation 'androidx.palette:palette:1.0.0'
+    implementation 'androidx.exifinterface:exifinterface:1.3.7' // Android 5 and 6 cannot read a photo's rotation themselves
     implementation 'com.github.satyan:sugar:1.5'
     implementation 'com.afollestad.material-dialogs:core:0.9.5.0'
     implementation 'com.afollestad.material-dialogs:commons:0.9.5.0'

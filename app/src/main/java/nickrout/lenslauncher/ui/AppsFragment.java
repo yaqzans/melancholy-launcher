@@ -114,7 +114,17 @@ public class AppsFragment extends Fragment implements SettingsActivity.AppsInter
             }
         });
         setApps(AppsSingleton.getInstance().getApps());
+        mRecycler.scrollToPosition(nickrout.lenslauncher.util.SettingsPlace.down(requireContext(), SettingsSearch.PAGE_APPS));
         return view;
+    }
+
+    @Override
+    public void onPause() {
+        if (mRecycler != null && mSearch.length() == 0 && !mHiddenOnly) { // the app at the top of the whole list
+            int top = ((LinearLayoutManager) mRecycler.getLayoutManager()).findFirstVisibleItemPosition();
+            nickrout.lenslauncher.util.SettingsPlace.saveDown(requireContext(), SettingsSearch.PAGE_APPS, Math.max(0, top));
+        }
+        super.onPause();
     }
 
     @Override

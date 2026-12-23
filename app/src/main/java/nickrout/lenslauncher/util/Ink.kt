@@ -32,6 +32,16 @@ object Ink {
         }
     }
 
+    /** The same question for a photo not set yet (the wallpaper preview), answered the way the system will. */
+    @JvmStatic
+    fun isLightPhoto(photo: android.graphics.Bitmap): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return (WallpaperColors.fromBitmap(photo).colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return false // home assumes dark there, whatever is set
+        return luminance(WallpaperColors.fromBitmap(photo).primaryColor.toArgb()) > 0.6f
+    }
+
     @JvmStatic
     fun inkFor(lightWallpaper: Boolean): Int = if (lightWallpaper) DARK else LIGHT
 
@@ -45,6 +55,7 @@ object Ink {
         }
     }
 
-    private fun luminance(c: Int): Float =
+    @JvmStatic
+    fun luminance(c: Int): Float =
         (0.2126f * Color.red(c) + 0.7152f * Color.green(c) + 0.0722f * Color.blue(c)) / 255f
 }

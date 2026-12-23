@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- when you open which app stays on this phone (util/Suggestions.kt) -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="suggest_opens.json" />
+        <exclude domain="file" path="suggest_opens.json.tmp" />
+        <exclude domain="file" path="usage_launches.json" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="suggest_opens.json" />
+        <exclude domain="file" path="suggest_opens.json.tmp" />
+        <exclude domain="file" path="usage_launches.json" />
+    </device-transfer>
+</data-extraction-rules>

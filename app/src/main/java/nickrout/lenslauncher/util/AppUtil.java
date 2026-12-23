@@ -52,14 +52,7 @@ public class AppUtil {
             });
         }
         if (availableActivities != null) {
-            IconPackManager.IconPack selectedIconPack = null;
-            if (iconPackLabelName != null && !iconPackLabelName.equals(Settings.DEFAULT_ICON_PACK_LABEL_NAME)) {
-                ArrayList<IconPackManager.IconPack> iconPacks = new IconPackManager().getAvailableIconPacksWithIcons(true, application);
-                for (IconPackManager.IconPack iconPack : iconPacks) {
-                    if (iconPack.mName.equals(iconPackLabelName))
-                        selectedIconPack = iconPack;
-                }
-            }
+            IconPackManager.IconPack selectedIconPack = findIconPack(application, iconPackLabelName);
             int iconStyle = new Settings(context).getInt(Settings.KEY_ICON_STYLE, Settings.DEFAULT_ICON_STYLE);
             String packStamp = iconPackLabelName;
             if (selectedIconPack != null) {
@@ -98,17 +91,7 @@ public class AppUtil {
                     apps.add(app);
                     continue;
                 }
-                if (selectedIconPack != null) {
-                    // icon packs get the plain square icon and apply their own shape; we round the result
-                    Bitmap raw = BitmapUtil.packageNameToRawBitmap(packageManager, pkg, iconRes);
-                    Bitmap packed = BitmapUtil.circleCrop(selectedIconPack.getIconForPackage(pkg, raw));
-                    if (iconStyle == 1) {
-                        packed = BitmapUtil.greyscale(packed);
-                    }
-                    app.setIcon(packed);
-                } else {
-                    app.setIcon(BitmapUtil.packageNameToBitmap(context, packageManager, pkg, iconRes));
-                }
+                app.setIcon(drawIcon(packageManager, selectedIconPack, pkg, iconRes, iconStyle));
                 if (app.getIcon() == null) {
                     continue; // no usable icon: skip the app instead of crashing on it
                 }
@@ -120,6 +103,42 @@ public class AppUtil {
         }
         AppSorter.sort(apps, sortType);
         return apps;
+    }
+
+    private static IconPackManager.IconPack findIconPack(Application application, String label) {
+        IconPackManager.IconPack found = null;
+        if (label != null && !label.equals(Settings.DEFAULT_ICON_PACK_LABEL_NAME)) {
+            for (IconPackManager.IconPack iconPack : new IconPackManager().getAvailableIconPacksWithIcons(true, application)) {
+                if (iconPack.mName.equals(label)) found = iconPack;
+            }
+        }
+        return found;
+    }
+
+    private static Bitmap drawIcon(PackageManager packageManager, IconPackManager.IconPack pack, String pkg, int iconRes, int iconStyle) {
+        if (pack == null) {
+            return BitmapUtil.packageNameToBitmap(packageManager, pkg, iconRes, iconStyle);
+        }
+        // icon packs get the plain square icon and apply their own shape; we round the result
+        Bitmap packed = BitmapUtil.circleCrop(pack.getIconForPackage(pkg, BitmapUtil.packageNameToRawBitmap(packageManager, pkg, iconRes)));
+        return iconStyle == 1 ? BitmapUtil.greyscale(packed) : packed;
+    }
+
+    /** A few apps' icons in a look that is not chosen yet (null = the saved pack or style), by their place in the grid. */
+    public static java.util.Map<Integer, Bitmap> iconsInLook(Application application, java.util.Map<Integer, App> apps, String pack, Integer style) {
+        Settings settings = new Settings(application);
+        IconPackManager.IconPack from = findIconPack(application, pack != null ? pack : settings.getString(Settings.KEY_ICON_PACK_LABEL_NAME));
+        int in = style != null ? style : settings.getInt(Settings.KEY_ICON_STYLE, Settings.DEFAULT_ICON_STYLE);
+        java.util.Map<Integer, Bitmap> out = new java.util.HashMap<>();
+        for (java.util.Map.Entry<Integer, App> e : apps.entrySet()) {
+            try {
+                Bitmap icon = drawIcon(application.getPackageManager(), from, e.getValue().getPackageName().toString(), e.getValue().getIconResId(), in);
+                if (icon != null) out.put(e.getKey(), icon);
+            } catch (Exception | OutOfMemoryError ignored) {
+                // this one keeps the icon it has
+            }
+        }
+        return out;
     }
 
     // Launch apps, for launcher :-P
@@ -146,6 +165,7 @@ public class AppUtil {
                 // Increment app open count
                 AppPersistent.incrementAppCount(packageName, name);
                 UsageTracker.recordLaunch(context, AppPersistent.generateIdentifier(packageName, name));
+                Suggestions.recordLaunch(context, packageName);
                 // Resort apps (if open count selected)
                 Settings settings = new Settings(context);
                 if (settings.getSortType() == AppSorter.SortType.OPEN_COUNT_ASCENDING ||

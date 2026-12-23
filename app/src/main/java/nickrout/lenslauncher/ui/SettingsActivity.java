@@ -79,10 +79,7 @@ public class SettingsActivity extends BaseActivity
     private FragmentPagerAdapter mPagerAdapter;
 
     private ArrayList<App> mApps;
-    private MaterialDialog mSortTypeDialog;
-    private MaterialDialog mIconPackDialog;
-    private MaterialDialog mNightModeDialog;
-    private MaterialDialog mBackgroundDialog;
+    private androidx.appcompat.app.AlertDialog mDialog; // the picker that is open
     private ColorChooserDialog mBackgroundColorDialog;
     private ColorChooserDialog mHighlightColorDialog;
 
@@ -137,6 +134,7 @@ public class SettingsActivity extends BaseActivity
             getSupportActionBar().setDisplayShowTitleEnabled(false); // the large title below says it
         }
         mPagerAdapter = new FragmentPagerAdapter(getSupportFragmentManager(), SettingsActivity.this);
+        mViewPager.setOffscreenPageLimit(2); // all three stay: search reads what each setting is on now from its page
         mViewPager.setAdapter(mPagerAdapter);
         mTabLayout.setupWithViewPager(mViewPager);
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
@@ -146,7 +144,23 @@ public class SettingsActivity extends BaseActivity
             }
         });
         setupSearch();
-        mViewPager.setCurrentItem(getIntent().getIntExtra(EXTRA_PAGE, 0), false);
+        // where you left it, unless something asked for a page
+        final int startTab = getIntent().getIntExtra(EXTRA_PAGE, nickrout.lenslauncher.util.SettingsPlace.tab(this, FragmentPagerAdapter.NUM_PAGES));
+        // only once the pager has been laid out: started on a later page it loses count, and the first page then comes up empty
+        mViewPager.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                mViewPager.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (mViewPager.getCurrentItem() == startTab) {
+                    return true;
+                }
+                mViewPager.setCurrentItem(startTab, false);
+                return false; // draw the right page first
+            }
+        });
+        if (startTab != SettingsSearch.PAGE_APPS && nickrout.lenslauncher.util.SettingsPlace.down(this, startTab) > 0) {
+            ((com.google.android.material.appbar.AppBarLayout) findViewById(R.id.appbar)).setExpanded(false, false); // the title had scrolled away
+        }
         mViewPager.addOnPageChangeListener(new ViewPager.OnPageChangeListener() {
             @Override
             public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
@@ -154,6 +168,7 @@ public class SettingsActivity extends BaseActivity
 
             @Override
             public void onPageSelected(int position) {
+                showHomePicture();
                 switch (position) {
                     default: // the Apps tab has its own order control now; the floating button stays hidden
                         mSortFab.hide();
@@ -170,6 +185,97 @@ public class SettingsActivity extends BaseActivity
         NightModeObservable.getInstance().addObserver(this);
     }
 
+    // ---- your home, drawn by home itself, above the settings: every switch, slider and colour shows what it did at once
+    private final android.util.SparseArray<android.view.View> mPictureCards = new android.util.SparseArray<>(); // by page
+    private String mPictureKey = Settings.KEY_HOME_STYLE; // the look changed last: the close-up shows that part
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener mLookChanged =
+            new android.content.SharedPreferences.OnSharedPreferenceChangeListener() {
+                @Override
+                public void onSharedPreferenceChanged(android.content.SharedPreferences prefs, String key) {
+                    if (key != null && HomePicture.spotOf(key) != null) {
+                        mPictureKey = key;
+                        redrawHomePicture(220L); // after the switch has finished sliding
+                    }
+                }
+            };
+
+    /** The picture at the top of the Home or Controls page ([page]), made by that page. */
+    void addHomePicture(int page, android.view.View card) {
+        HomePictureView picture = card.findViewById(R.id.home_picture);
+        picture.setPictureHeight((int) (156 * getResources().getDisplayMetrics().density));
+        picture.setSteady(true);
+        card.findViewById(R.id.home_picture_fold).setOnClickListener(new android.view.View.OnClickListener() {
+            @Override
+            public void onClick(android.view.View v) {
+                nickrout.lenslauncher.util.SettingsPlace.savePictureOpen(SettingsActivity.this,
+                        !nickrout.lenslauncher.util.SettingsPlace.pictureOpen(SettingsActivity.this));
+                showHomePicture();
+            }
+        });
+        mPictureCards.put(page, card);
+        showHomePicture();
+    }
+
+    void removeHomePicture(int page) {
+        mPictureCards.remove(page);
+    }
+
+    // not on a screen too short to share (landscape), nor when home is not running to be drawn
+    private void showHomePicture() {
+        boolean there = getResources().getConfiguration().screenHeightDp >= 560 && HomeActivity.pictureWidth(100) > 0;
+        boolean open = nickrout.lenslauncher.util.SettingsPlace.pictureOpen(this);
+        for (int i = 0; i < mPictureCards.size(); i++) {
+            android.view.View card = mPictureCards.valueAt(i);
+            card.setVisibility(there ? android.view.View.VISIBLE : android.view.View.GONE);
+            card.findViewById(R.id.home_picture).setVisibility(there && open ? android.view.View.VISIBLE : android.view.View.GONE);
+            ((android.widget.TextView) card.findViewById(R.id.home_picture_fold_text)).setText(open ? R.string.preview_hide : R.string.preview_show);
+        }
+        redrawHomePicture(60L);
+    }
+
+    // only the page you are on: the other one is drawn when you go there
+    private void redrawHomePicture(long delay) {
+        android.view.View card = mPictureCards.get(mViewPager.getCurrentItem());
+        if (card != null && card.getVisibility() == android.view.View.VISIBLE && nickrout.lenslauncher.util.SettingsPlace.pictureOpen(this)) {
+            ((HomePictureView) card.findViewById(R.id.home_picture)).show(java.util.Collections.<String, Object>emptyMap(), mPictureKey, delay);
+        }
+    }
+
+    // ---- a photo as wallpaper: the system photo picker (no storage permission), then home stands still with it behind
+    private final androidx.activity.result.ActivityResultLauncher<androidx.activity.result.PickVisualMediaRequest> mPickWallpaper =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+                    new androidx.activity.result.ActivityResultCallback<android.net.Uri>() {
+                        @Override
+                        public void onActivityResult(android.net.Uri uri) {
+                            if (uri == null) return;
+                            Intent home = new Intent(SettingsActivity.this, HomeActivity.class)
+                                    .putExtra(HomeActivity.EXTRA_WALLPAPER_PREVIEW, uri)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            home.setClipData(android.content.ClipData.newRawUri("", uri));
+                            startActivity(home);
+                        }
+                    });
+
+    void pickWallpaperPhoto() {
+        mPickWallpaper.launch(new androidx.activity.result.PickVisualMediaRequest.Builder()
+                .setMediaType(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                .build());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        android.preference.PreferenceManager.getDefaultSharedPreferences(this).registerOnSharedPreferenceChangeListener(mLookChanged);
+        showHomePicture(); // home may have changed, or be there now
+    }
+
+    @Override
+    protected void onPause() {
+        android.preference.PreferenceManager.getDefaultSharedPreferences(this).unregisterOnSharedPreferenceChangeListener(mLookChanged);
+        nickrout.lenslauncher.util.SettingsPlace.saveTab(this, mViewPager.getCurrentItem());
+        super.onPause();
+    }
+
     // ---- search: type, tap a result, land on the setting (it flashes once)
     private java.util.List<SettingsSearch.Hit> mHits = new java.util.ArrayList<>();
     private String mQuery = "";
@@ -180,12 +286,12 @@ public class SettingsActivity extends BaseActivity
         final android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() {
             @Override
             public int getCount() {
-                return mHits.size();
+                return mHits.isEmpty() && mQuery.trim().length() > 0 ? 1 : mHits.size(); // one line that says so when nothing fits
             }
 
             @Override
             public Object getItem(int position) {
-                return mHits.get(position);
+                return mHits.isEmpty() ? null : mHits.get(position);
             }
 
             @Override
@@ -195,7 +301,23 @@ public class SettingsActivity extends BaseActivity
 
             @Override
             public android.view.View getView(int position, android.view.View convert, android.view.ViewGroup parent) {
-                return SettingsSearch.INSTANCE.row(SettingsActivity.this, mHits.get(position), mQuery, convert);
+                if (mHits.isEmpty()) {
+                    android.widget.TextView none = new android.widget.TextView(SettingsActivity.this);
+                    float d = getResources().getDisplayMetrics().density;
+                    none.setPadding((int) (20 * d), (int) (20 * d), (int) (20 * d), (int) (20 * d));
+                    none.setText(R.string.search_none);
+                    none.setTextSize(15);
+                    none.setTextColor(androidx.core.content.ContextCompat.getColor(SettingsActivity.this, R.color.panelMute));
+                    return none;
+                }
+                SettingsSearch.Hit hit = mHits.get(position);
+                return SettingsSearch.INSTANCE.row(SettingsActivity.this, hit, mQuery, SettingsSearch.valueOf(pageView(hit.getPage()), hit),
+                        convert instanceof android.widget.LinearLayout ? convert : null);
+            }
+
+            @Override
+            public boolean isEnabled(int position) {
+                return !mHits.isEmpty();
             }
         };
         results.setAdapter(adapter);
@@ -214,6 +336,7 @@ public class SettingsActivity extends BaseActivity
                 mHits = SettingsSearch.INSTANCE.search(SettingsActivity.this, mQuery);
                 adapter.notifyDataSetChanged();
                 boolean searching = mQuery.trim().length() > 0;
+                showHomePicture();
                 results.setVisibility(searching ? android.view.View.VISIBLE : android.view.View.GONE);
                 mViewPager.setVisibility(searching ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
             }
@@ -222,6 +345,7 @@ public class SettingsActivity extends BaseActivity
             @Override
             public void onItemClick(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
                 final SettingsSearch.Hit hit = mHits.get(position);
+                SettingsSearch.picked(SettingsActivity.this, hit, mQuery);
                 field.setText("");
                 field.clearFocus();
                 android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
@@ -238,12 +362,32 @@ public class SettingsActivity extends BaseActivity
         });
     }
 
+    private android.view.View pageView(int page) {
+        for (androidx.fragment.app.Fragment f : getSupportFragmentManager().getFragments()) {
+            if (f instanceof SettingsFragment && ((SettingsFragment) f).getPage() == page) return f.getView();
+        }
+        return null;
+    }
+
     private void revealHit(SettingsSearch.Hit hit) {
+        if (hit.getPage() == SettingsSearch.PAGE_APPS) {
+            return; // the Apps tab opens with its order and Hidden buttons on top
+        }
         for (androidx.fragment.app.Fragment f : getSupportFragmentManager().getFragments()) {
             boolean match = f instanceof SettingsFragment && ((SettingsFragment) f).getPage() == hit.getPage();
             if (match && f.getView() != null) {
                 if (!SettingsSearch.reveal(f.getView(), hit)) {
-                    android.widget.Toast.makeText(this, R.string.settings_search_hidden, android.widget.Toast.LENGTH_SHORT).show();
+                    nickrout.lenslauncher.util.AppSorter.SortType sort = new Settings(this).getSortType();
+                    boolean byName = sort == AppSorter.SortType.LABEL_ASCENDING || sort == AppSorter.SortType.LABEL_DESCENDING;
+                    if (!byName && !new Settings(this).getBoolean(Settings.KEY_FREE_MODE)
+                            && (hit.getKey().startsWith("setting_letter") || hit.getKey().equals("setting_tray_letters"))) {
+                        mViewPager.setCurrentItem(SettingsSearch.PAGE_APPS, true); // letters go with an order by name
+                        android.widget.Toast.makeText(this, R.string.settings_search_letters_sort, android.widget.Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    String first = SettingsSearch.revealOpener(this, f.getView(), hit);
+                    android.widget.Toast.makeText(this, first == null ? getString(R.string.settings_search_hidden)
+                            : getString(R.string.settings_search_change_first, hit.getTitle(), first), android.widget.Toast.LENGTH_LONG).show();
                 }
                 return;
             }
@@ -307,6 +451,7 @@ public class SettingsActivity extends BaseActivity
     public void update(Observable observable, Object data) {
         if (observable instanceof LoadedObservable) {
             mApps = AppsSingleton.getInstance().getApps();
+            redrawHomePicture(300L); // home takes the new icons first
             if (mAppsInterface != null) {
                 mAppsInterface.onAppsUpdated(mApps);
             }
@@ -337,25 +482,27 @@ public class SettingsActivity extends BaseActivity
 
     public void showSortTypeDialog() {
         final List<AppSorter.SortType> sortTypes = new ArrayList<>(EnumSet.allOf(AppSorter.SortType.class));
-        final List<String> sortTypeStrings = new ArrayList<>();
-        for (int i = 0; i < sortTypes.size(); i++) {
-            sortTypeStrings.add(getApplicationContext().getString(sortTypes.get(i).getDisplayNameResId()));
+        String[] names = new String[sortTypes.size()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = getString(sortTypes.get(i).getDisplayNameResId());
         }
-        AppSorter.SortType selectedSortType = mSettings.getSortType();
-        int selectedIndex = sortTypes.indexOf(selectedSortType);
-        mSortTypeDialog = new MaterialDialog.Builder(SettingsActivity.this)
-                .title(R.string.setting_sort_apps)
-                .items(sortTypeStrings)
-                .alwaysCallSingleChoiceCallback()
-                .itemsCallbackSingleChoice(selectedIndex, new MaterialDialog.ListCallbackSingleChoice() {
+        mDialog = HomePicture.choose(this, getString(R.string.setting_sort_apps), names, sortTypes.indexOf(mSettings.getSortType()),
+                PickerPreview.Kind.NONE, null, Settings.KEY_SORT_TYPE, new HomePicture.Values() {
                     @Override
-                    public boolean onSelection(MaterialDialog dialog, View view, int which, CharSequence text) {
+                    public java.util.Map<String, Object> of(int which) {
+                        return one(Settings.KEY_SORT_TYPE, sortTypes.get(which).ordinal());
+                    }
+                }, new HomePicture.Use() {
+                    @Override
+                    public void use(int which) {
                         mSettings.save(sortTypes.get(which));
                         sendEditAppsBroadcast();
-                        return true;
                     }
-                })
-                .show();
+                });
+    }
+
+    private static java.util.Map<String, Object> one(String key, Object value) {
+        return java.util.Collections.singletonMap(key, value);
     }
 
     public void showIconPackDialog() {
@@ -364,28 +511,31 @@ public class SettingsActivity extends BaseActivity
         final ArrayList<String> iconPackNames = new ArrayList<>();
         iconPackNames.add(getString(R.string.setting_default_icon_pack));
         for (int i = 0; i < availableIconPacks.size(); i++) {
-            if (iconPackNames.size() > 0 && !iconPackNames.contains(availableIconPacks.get(i).mName)) {
+            if (!iconPackNames.contains(availableIconPacks.get(i).mName)) {
                 iconPackNames.add(availableIconPacks.get(i).mName);
             }
         }
-        String selectedPackageName = mSettings.getString(Settings.KEY_ICON_PACK_LABEL_NAME);
-        int selectedIndex = iconPackNames.indexOf(selectedPackageName);
-        mIconPackDialog = new MaterialDialog.Builder(SettingsActivity.this)
-                .title(R.string.setting_icon_pack)
-                .items(iconPackNames)
-                .alwaysCallSingleChoiceCallback()
-                .itemsCallbackSingleChoice(selectedIndex, new MaterialDialog.ListCallbackSingleChoice() {
+        mDialog = HomePicture.choose(this, getString(R.string.setting_icon_pack), iconPackNames.toArray(new String[0]),
+                iconPackNames.indexOf(mSettings.getString(Settings.KEY_ICON_PACK_LABEL_NAME)),
+                PickerPreview.Kind.NONE, null, Settings.KEY_ICON_PACK_LABEL_NAME, new HomePicture.Values() {
                     @Override
-                    public boolean onSelection(MaterialDialog dialog, View view, int which, CharSequence text) {
-                        mSettings.save(Settings.KEY_ICON_PACK_LABEL_NAME, iconPackNames.get(which));
-                        if (mSettingsInterface != null) {
-                            mSettingsInterface.onValuesUpdated();
-                        }
-                        sendUpdateAppsBroadcast();
-                        return true;
+                    public java.util.Map<String, Object> of(int which) {
+                        return one(Settings.KEY_ICON_PACK_LABEL_NAME, iconPackNames.get(which));
                     }
-                })
-                .show();
+                }, new HomePicture.Use() {
+                    @Override
+                    public void use(int which) {
+                        mSettings.save(Settings.KEY_ICON_PACK_LABEL_NAME, iconPackNames.get(which));
+                        valuesUpdated();
+                        sendUpdateAppsBroadcast();
+                    }
+                });
+    }
+
+    private void valuesUpdated() {
+        if (mSettingsInterface != null) {
+            mSettingsInterface.onValuesUpdated();
+        }
     }
 
     public void showHomeLauncherChooser() {
@@ -393,70 +543,89 @@ public class SettingsActivity extends BaseActivity
     }
 
     public void showNightModeChooser() {
-        String[] availableNightModes = getResources().getStringArray(R.array.night_modes);
-        final ArrayList<String> nightModes = new ArrayList<>();
-        for (int i = 0; i < availableNightModes.length; i++) {
-            nightModes.add(availableNightModes[i]);
-        }
-        String selectedNightMode = NightModeUtil.getNightModeDisplayName(mSettings.getNightMode());
-        int selectedIndex = nightModes.indexOf(selectedNightMode);
-        mNightModeDialog = new MaterialDialog.Builder(SettingsActivity.this)
-                .title(R.string.setting_night_mode)
-                .items(R.array.night_modes)
-                .alwaysCallSingleChoiceCallback()
-                .itemsCallbackSingleChoice(selectedIndex, new MaterialDialog.ListCallbackSingleChoice() {
+        final String[] names = getResources().getStringArray(R.array.night_modes);
+        mDialog = HomePicture.choose(this, getString(R.string.setting_night_mode), names,
+                java.util.Arrays.asList(names).indexOf(NightModeUtil.getNightModeDisplayName(mSettings.getNightMode())),
+                PickerPreview.Kind.NONE, null, Settings.KEY_NIGHT_MODE, new HomePicture.Values() {
                     @Override
-                    public boolean onSelection(MaterialDialog dialog, View view, int which, CharSequence text) {
-                        String selection = nightModes.get(which);
-                        mSettings.save(Settings.KEY_NIGHT_MODE, NightModeUtil.getNightModeFromDisplayName(selection));
-                        sendNightModeBroadcast();
-                        if (mSettingsInterface != null) {
-                            mSettingsInterface.onValuesUpdated();
-                        }
-                        dismissBackgroundDialog();
-                        return true;
+                    public java.util.Map<String, Object> of(int which) {
+                        return one(Settings.KEY_NIGHT_MODE, NightModeUtil.getNightModeFromDisplayName(names[which]));
                     }
-                })
-                .show();
+                }, new HomePicture.Use() {
+                    @Override
+                    public void use(int which) {
+                        mSettings.save(Settings.KEY_NIGHT_MODE, NightModeUtil.getNightModeFromDisplayName(names[which]));
+                        sendNightModeBroadcast();
+                        valuesUpdated();
+                    }
+                });
     }
 
     public void showBackgroundDialog() {
-        String[] availableBackgrounds = getResources().getStringArray(R.array.backgrounds);
-        final ArrayList<String> backgroundNames = new ArrayList<>();
-        for (int i = 0; i < availableBackgrounds.length; i++) {
-            backgroundNames.add(availableBackgrounds[i]);
-        }
-        String selectedBackground = mSettings.getString(Settings.KEY_BACKGROUND);
-        int selectedIndex = backgroundNames.indexOf(selectedBackground);
-        mBackgroundDialog = new MaterialDialog.Builder(SettingsActivity.this)
-                .title(R.string.setting_background)
-                .items(R.array.backgrounds)
-                .alwaysCallSingleChoiceCallback()
-                .itemsCallbackSingleChoice(selectedIndex, new MaterialDialog.ListCallbackSingleChoice() {
+        final String[] names = getResources().getStringArray(R.array.backgrounds);
+        mDialog = HomePicture.choose(this, getString(R.string.setting_background), names,
+                java.util.Arrays.asList(names).indexOf(mSettings.getString(Settings.KEY_BACKGROUND)),
+                PickerPreview.Kind.NONE, null, Settings.KEY_BACKGROUND, new HomePicture.Values() {
                     @Override
-                    public boolean onSelection(MaterialDialog dialog, View view, int which, CharSequence text) {
-                        String selection = backgroundNames.get(which);
-                        if (selection.equals("Wallpaper")) {
-                            mSettings.save(Settings.KEY_BACKGROUND, selection);
-                            sendBackgroundChangedBroadcast();
-                            if (mSettingsInterface != null) {
-                                mSettingsInterface.onValuesUpdated();
-                            }
-                            dismissBackgroundDialog();
-                            showWallpaperPicker();
-                        } else if (selection.equals("Color")) {
-                            dismissBackgroundDialog();
-                            showBackgroundColorDialog();
-                        }
-                        return true;
+                    public java.util.Map<String, Object> of(int which) {
+                        return one(Settings.KEY_BACKGROUND, names[which]);
                     }
-                })
-                .show();
+                }, new HomePicture.Use() {
+                    @Override
+                    public void use(int which) {
+                        if (names[which].equals("Color")) {
+                            showBackgroundColorDialog();
+                            return;
+                        }
+                        mSettings.save(Settings.KEY_BACKGROUND, names[which]);
+                        sendBackgroundChangedBroadcast();
+                        valuesUpdated();
+                        showWallpaperPicker();
+                    }
+                });
+    }
+
+    // the colour from the wheel, on your home, before it is kept
+    private void showNewBackground(final String hexColor) {
+        mDialog = HomePicture.choose(this, getString(R.string.setting_background_color),
+                new String[]{getString(R.string.preview_new_background), getString(R.string.preview_old_background)}, 0,
+                PickerPreview.Kind.NONE, null, Settings.KEY_BACKGROUND_COLOR, new HomePicture.Values() {
+                    @Override
+                    public java.util.Map<String, Object> of(int which) {
+                        java.util.Map<String, Object> m = new java.util.HashMap<>();
+                        if (which == 0) {
+                            m.put(Settings.KEY_BACKGROUND, "Color");
+                            m.put(Settings.KEY_BACKGROUND_COLOR, hexColor);
+                        }
+                        return m;
+                    }
+                }, new HomePicture.Use() {
+                    @Override
+                    public void use(int which) {
+                        if (which == 0) {
+                            mSettings.save(Settings.KEY_BACKGROUND, "Color");
+                            mSettings.save(Settings.KEY_BACKGROUND_COLOR, hexColor);
+                            sendBackgroundChangedBroadcast();
+                            valuesUpdated();
+                        }
+                    }
+                });
     }
 
     public void showWallpaperPicker() {
-        Intent intent = new Intent(Intent.ACTION_SET_WALLPAPER);
-        startActivity(Intent.createChooser(intent, "Select Wallpaper"));
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.wallpaper_which)
+                .setItems(R.array.wallpaper_ways, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        if (which == 0) {
+                            pickWallpaperPhoto();
+                        } else if (which == 1) {
+                            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), getString(R.string.wallpaper_which)));
+                        } // else the one there is stays
+                    }
+                })
+                .show();
     }
 
     public void showBackgroundColorDialog() {
@@ -484,19 +653,19 @@ public class SettingsActivity extends BaseActivity
                 selected = i;
             }
         }
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle(R.string.setting_highlight_color)
-                .setSingleChoiceItems(names, selected, new android.content.DialogInterface.OnClickListener() {
+        mDialog = HomePicture.choose(this, getString(R.string.setting_highlight_color), names, selected,
+                PickerPreview.Kind.NONE, null, Settings.KEY_HIGHLIGHT_COLOR, new HomePicture.Values() {
                     @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
-                        mSettings.save(Settings.KEY_HIGHLIGHT_COLOR, colors[which]);
-                        if (mSettingsInterface != null) {
-                            mSettingsInterface.onValuesUpdated();
-                        }
-                        dialog.dismiss();
+                    public java.util.Map<String, Object> of(int which) {
+                        return one(Settings.KEY_HIGHLIGHT_COLOR, colors[which]);
                     }
-                })
-                .show();
+                }, new HomePicture.Use() {
+                    @Override
+                    public void use(int which) {
+                        mSettings.save(Settings.KEY_HIGHLIGHT_COLOR, colors[which]);
+                        valuesUpdated();
+                    }
+                });
     }
 
     @SuppressWarnings("unused")
@@ -518,9 +687,8 @@ public class SettingsActivity extends BaseActivity
     public void onColorSelection(@NonNull ColorChooserDialog dialog, @ColorInt int selectedColor) {
         String hexColor = String.format("#%06X", selectedColor);
         if (dialog.tag().equals(COLOR_TAG_BACKGROUND)) {
-            mSettings.save(Settings.KEY_BACKGROUND, "Color");
-            mSettings.save(Settings.KEY_BACKGROUND_COLOR, hexColor);
-            sendBackgroundChangedBroadcast();
+            showNewBackground(hexColor);
+            return;
         } else if (dialog.tag().equals(COLOR_TAG_HIGHLIGHT)) {
             mSettings.save(Settings.KEY_HIGHLIGHT_COLOR, hexColor);
         }
@@ -533,35 +701,10 @@ public class SettingsActivity extends BaseActivity
     public void onColorChooserDismissed(@NonNull ColorChooserDialog dialog) {
     }
 
-    private void dismissSortTypeDialog() {
-        if (mSortTypeDialog != null && mSortTypeDialog.isShowing()) {
-            mSortTypeDialog.dismiss();
-        }
-    }
-
-    private void dismissIconPackDialog() {
-        if (mIconPackDialog != null && mIconPackDialog.isShowing()) {
-            mIconPackDialog.dismiss();
-        }
-    }
-
-    private void dismissNightModeDialog() {
-        if (mNightModeDialog != null && mNightModeDialog.isShowing()) {
-            mNightModeDialog.dismiss();
-        }
-    }
-
-    private void dismissBackgroundDialog() {
-        if (mBackgroundDialog != null && mBackgroundDialog.isShowing()) {
-            mBackgroundDialog.dismiss();
-        }
-    }
-
     private void dismissAllDialogs() {
-        dismissSortTypeDialog();
-        dismissIconPackDialog();
-        dismissNightModeDialog();
-        dismissBackgroundDialog();
+        if (mDialog != null && mDialog.isShowing()) {
+            mDialog.dismiss();
+        }
         // Color dialogs do not need to be dismissed
     }
 

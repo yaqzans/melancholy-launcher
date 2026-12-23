@@ -1,0 +1,100 @@
+buzzing when i swipe bottom line	setting_pad_haptics
+phone shakes too much	setting_vibrate_app_hover|setting_vibrate_app_launch|setting_pad_haptics
+stop vibraton when opening	setting_vibrate_app_launch
+tick while sliding over icons	setting_vibrate_app_hover
+pics too tiny	setting_min_icon_size|setting_adjust_home|setting_fine_tune|setting_thumb_test
+bubble too big	setting_lens_diameter|setting_adjust_home|setting_fine_tune
+zoom more	setting_distortion_factor|setting_fine_tune|setting_adjust_home
+animation slow	setting_animation_time|setting_fine_tune
+i keep missing the app	setting_thumb_test|setting_magnet|setting_distortion_factor|setting_min_icon_size
+circle under finger	setting_show_touch_selection
+see what app im on	setting_show_name_app_hover
+opens wrong app by mistake when swiping fast	setting_flick_cancel
+one hand use	setting_joystick|setting_left_handed
+reach top of screen	setting_joystick|setting_sort_apps
+im lefty	setting_left_handed
+use with other hand	setting_left_handed
+pointer moves too fast	setting_joystick_speed
+cursor sticky	setting_magnet|setting_magnet_strength
+snapping too strong	setting_magnet_strength|setting_magnet
+change knob design	setting_joystick_style
+aim lines	setting_crosshair
+remove the plus thing on screen	setting_crosshair
+line at bottom look diffrent	setting_pad_style|setting_gesture_pad
+turn off swipe bar	setting_gesture_pad|setting_pad_style
+hide the little arows	setting_pad_arrows|setting_pad_style
+divider near joystick	setting_split_line
+merge the two bottom things	setting_bottom_layout
+lock phone by swiping	setting_gesture_pad
+pull down notification gesture	setting_gesture_pad
+dark theme	setting_night_mode|setting_background|setting_background_color
+white mode	setting_night_mode
+change wallpaper	setting_background|setting_try_wallpaper|setting_light_page_note
+use my own photo behind	setting_try_wallpaper|setting_background
+why wallpaper not showing	setting_light_page_note|setting_night_mode|setting_background
+just plain black behind apps	setting_background|setting_background_color|setting_night_mode
+accent colour change	setting_highlight_color
+i dont like orange	setting_highlight_color
+black and white icons	setting_icon_style
+grayscale	setting_icon_style
+custom icons from play store	setting_icon_pack
+go back to normal icons	setting_default_icon_pack|setting_icon_pack|setting_icon_style
+make this my main launcher	setting_home_launcher
+home button opens old screen	setting_home_launcher
+remove time from top	setting_show_clock
+i dont need date	setting_show_clock
+show battery percent	setting_clock_subtitle
+next meeting under time	setting_clock_subtitle|setting_calendar_card
+time in another country	setting_second_zone|setting_clock_subtitle
+london time	setting_second_zone|setting_clock_subtitle
+temprature	setting_weather
+will it rain	setting_weather
+see my schedule	setting_calendar_card|setting_clock_subtitle
+how long i used phone	setting_today_card|setting_halo_source|setting_usage_rings
+screen time	setting_today_card|setting_halo_source|setting_usage_rings
+white circles around icons what is it	setting_usage_rings|setting_halo_style|setting_fav_mark
+yellow ring on apps	setting_fav_mark
+mark my loved apps	setting_fav_mark
+red badge for messages	setting_notification_dots
+know if i have unread	setting_notification_dots
+dot under fresh downloads	setting_show_new_app_tag
+just installed apps where	setting_new_apps|setting_show_new_app_tag|setting_sort_apps
+last used	setting_recents
+hide history of opened apps	setting_recents|setting_clear_usage
+delete my data	setting_clear_usage
+forget what i opened	setting_clear_usage|setting_suggestions_learned
+green light on app	setting_suggestions
+predict what i will open	setting_suggestions|setting_suggestions_learned
+what phone knows about my habits	setting_suggestions_learned|setting_suggestions
+i am adicted to my phone help	setting_cool_down|setting_focus|setting_today_card
+apps becoming faded	setting_cool_down|setting_focus
+keyboard far from search bar	setting_search_bottom
+launch automatically when typing	setting_auto_open
+move to new phone	setting_backup|setting_restore
+save my setup	setting_backup
+get my old configuration back	setting_restore
+apps in bad order	setting_sort_apps|setting_free_arrange|setting_free_mode
+alphabetical	setting_sort_apps|setting_tray_letters
+most used first	setting_sort_apps
+i want put apps where i like	setting_free_mode|setting_free_arrange
+make folders	setting_free_mode|setting_free_arrange
+A B C markers	setting_tray_letters|setting_letter_style
+alphabet text is small	setting_letter_size|setting_letter_style
+initials in yellow	setting_letter_color
+position of the alphabets	setting_letter_place
+bottom line of icons not full, put in middle	setting_last_row
+different home design	setting_home_style
+row of apps above bar	setting_home_style|setting_focus_row_apps|setting_focus_row_pick
+bigger dock icons	setting_focus_row_size
+only four in dock	setting_focus_row_count
+select dock apps myself	setting_focus_row_pick|setting_focus_row_apps
+study mode	setting_focus
+block instagram while working	setting_focus|setting_focus_apps
+start time of blocking	setting_focus_from
+when does block finish	setting_focus_until
+too easy to skip the pause	setting_focus_strength|setting_focus_code
+password for blocked apps	setting_focus_code|setting_focus_strength
+rest during study how long	setting_focus_break_len
+how many times i can pause blocking	setting_focus_breaks
+dont show distracting apps at all	setting_focus_hide|apps_hide
+remove app from screen without uninstall	apps_hide

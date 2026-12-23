@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    android:clipChildren="false"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -184,6 +185,7 @@
     <!-- focus row style: four favourite apps just above the bottom line -->
     <LinearLayout
         android:id="@+id/focus_row"
+        android:clipChildren="false"
         android:layout_width="match_parent"
         android:layout_height="56dp"
         android:layout_gravity="bottom"

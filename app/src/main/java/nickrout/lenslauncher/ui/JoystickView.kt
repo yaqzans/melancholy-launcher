@@ -89,6 +89,25 @@ class JoystickView @JvmOverloads constructor(
         invalidate()
     }
 
+    // idle moment: one soft ripple out of the knob (HomeActivity's idle director plays it now and then)
+    private var ripple = -1f
+    private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    fun canRipple(): Boolean = style != Style.EMPTY && !isActive && !inert && visibility == VISIBLE && width > 0
+
+    fun playRipple() {
+        if (!canRipple()) return
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1100
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { ripple = it.animatedValue as Float; invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { ripple = -1f; invalidate() }
+            })
+            start()
+        }
+    }
+
     private var knobX = 0f
     private var knobY = 0f
     private var lastX = 0f
@@ -139,11 +158,23 @@ class JoystickView @JvmOverloads constructor(
             Style.THIN_RING -> canvas.drawCircle(cx, cy, 26f * d, thinRing)
             Style.DOT -> {
                 canvas.drawCircle(cx + knobX, cy + knobY, knobRadius(), restDotPaint)
+                drawRipple(canvas, cx, cy)
                 return
             }
             Style.EMPTY -> return // nothing drawn; the joystick still works
         }
         canvas.drawCircle(cx + knobX, cy + knobY, knobRadius(), knobPaint)
+        drawRipple(canvas, cx, cy)
+    }
+
+    private fun drawRipple(canvas: Canvas, cx: Float, cy: Float) {
+        if (ripple < 0f) return
+        val from = maxOf(knobRadius(), 4f * d)
+        val to = minOf(control() / 2f, 38f * d)
+        ripplePaint.color = knobPaint.color
+        ripplePaint.strokeWidth = 1.5f * d
+        ripplePaint.alpha = (200 * (1f - ripple)).toInt()
+        canvas.drawCircle(cx, cy, from + (to - from) * ripple, ripplePaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

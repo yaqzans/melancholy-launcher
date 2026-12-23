@@ -73,6 +73,14 @@ public class LensView extends View implements GridAccessibility.Host {
 
     private int mPageColor = 0; // Light mode: a solid warm page instead of the wallpaper (0 = wallpaper)
 
+    // Settings > Try a photo as wallpaper: the photo is behind home, so the Background colour must not cover it
+    private boolean mPreviewingWallpaper = false;
+
+    public void setPreviewingWallpaper(boolean on) {
+        mPreviewingWallpaper = on;
+        invalidate();
+    }
+
     public void setPageColor(int color) {
         if (color != mPageColor) {
             mPageColor = color;
@@ -374,6 +382,7 @@ public class LensView extends View implements GridAccessibility.Host {
         mPaintTrayEdge.setColor(mLightInk ? Color.argb(52, 0, 0, 0) : Color.argb(48, 245, 245, 247));
         iconArea(TRAY_PAD * d, mTrayRect);
         float r = 30 * d;
+        growTrayForLetters(r);
         canvas.drawRoundRect(mTrayRect, r, r, mPaintTrayFill);
         canvas.drawRoundRect(mTrayRect, r, r, mPaintTrayEdge);
         mTrayClip.rewind();
@@ -397,6 +406,9 @@ public class LensView extends View implements GridAccessibility.Host {
     private boolean fingerMayStart(float x, float y) {
         if (mGridArea.isEmpty() || mApps == null || mApps.isEmpty()) {
             return false;
+        }
+        if (mTray && !mTrayRect.isEmpty()) {
+            return mTrayRect.contains(x, y); // as big as it is drawn, letters included
         }
         RectF r = new RectF();
         iconArea((mTray ? TRAY_PAD : 8f) * getResources().getDisplayMetrics().density, r);
@@ -914,9 +926,11 @@ public class LensView extends View implements GridAccessibility.Host {
             int letterSize = Math.max(1, Math.min(10, mSettings.getInt(Settings.KEY_LETTER_SIZE, Settings.DEFAULT_LETTER_SIZE)));
             mLetterScale = 0.5f + 0.1f * letterSize; // 5 = 1.0, 1 = 0.6, 10 = 1.5
             mLetterPlace = mSettings.getInt(Settings.KEY_LETTER_PLACE, Settings.DEFAULT_LETTER_PLACE);
+            mLetterStyle = mSettings.letterStyle();
+            mLetterColor = mSettings.getInt(Settings.KEY_LETTER_COLOR, Settings.DEFAULT_LETTER_COLOR);
             mFocusFaded = nickrout.lenslauncher.util.FocusHours.fadeNow(mSettings);
             scheduleFocusRedraw();
-            if (mSettings.getString(Settings.KEY_BACKGROUND).equals("Color")) {
+            if (!mPreviewingWallpaper && mSettings.getString(Settings.KEY_BACKGROUND).equals("Color")) {
                 canvas.drawColor(parsedColor(mSettings.getString(Settings.KEY_BACKGROUND_COLOR), 0));
             }
             if (mPageColor != 0) {
@@ -934,8 +948,10 @@ public class LensView extends View implements GridAccessibility.Host {
                     canvas.clipPath(mTrayClip);
                 }
                 drawGrid(canvas, gridCount());
-                reportLetter();
-                checkJoystickDwell();
+                if (!mPicturing) {
+                    reportLetter();
+                    checkJoystickDwell();
+                }
                 if (clip) {
                     canvas.restore();
                 }
@@ -1119,7 +1135,7 @@ public class LensView extends View implements GridAccessibility.Host {
 
     // centred on the icon, a little outside the usage ring, so both can show on the same app
     private void drawFavouriteMark(Canvas canvas, RectF rect, int index) {
-        if (mFavMark == Settings.FAV_MARK_OFF || index < 0 || index >= mFavourite.length || !mFavourite[index]) {
+        if (!hasFavMark(index)) {
             return;
         }
         float w = rect.width();
@@ -1498,6 +1514,7 @@ public class LensView extends View implements GridAccessibility.Host {
         mPaintGroupLabel.setTextSize(text);
         mPaintGroupLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         mPaintGroupLabel.setLetterSpacing(0.06f);
+        int boxNumber = 0;
         for (nickrout.lenslauncher.util.FreeLayout.Box b : mFreePlace.boxes) {
             if (!slotRectFlat(b.row * cols + b.col, mSlotA)
                     || !slotRectFlat((b.row + b.h - 1) * cols + b.col + b.w - 1, mSlotB)) {
@@ -1537,6 +1554,15 @@ public class LensView extends View implements GridAccessibility.Host {
             mPaintGroup.setStrokeWidth(1.1f * d);
             mPaintGroup.setColor((c & 0x00FFFFFF) | 0xB0000000);
             canvas.drawRoundRect(l, t, r, bt, radius, radius, mPaintGroup);
+            float lit = boxLight(boxNumber++);
+            if (lit > 0f) { // idle moment: the box's edge glows in its own colour, twice over for a soft outside
+                mPaintGroup.setStrokeWidth(5f * d);
+                mPaintGroup.setColor((c & 0x00FFFFFF) | ((int) (70 * lit) << 24));
+                canvas.drawRoundRect(l, t, r, bt, radius, radius, mPaintGroup);
+                mPaintGroup.setStrokeWidth(2.2f * d);
+                mPaintGroup.setColor((c & 0x00FFFFFF) | ((int) (255 * lit) << 24));
+                canvas.drawRoundRect(l, t, r, bt, radius, radius, mPaintGroup);
+            }
             mPaintGroupLabel.setColor((c & 0x00FFFFFF) | 0xF0000000);
             String name = android.text.TextUtils.ellipsize(b.group.name.toUpperCase(java.util.Locale.getDefault()),
                     mPaintGroupLabel, Math.max(1f, r - l - radius), android.text.TextUtils.TruncateAt.END).toString();
@@ -1547,11 +1573,503 @@ public class LensView extends View implements GridAccessibility.Host {
     private boolean mLettersOn = false; // sorted by name, more than one letter
     private boolean mLettersEnabled = false; // Settings > Home > Letters in the tray
     private float mLetterScale = 1f;
-    private int mLetterPlace = 0; // 0 top corner, 1 under the app (corner when app names are on, they share that spot)
+    private int mLetterPlace = 0; // 0 top corner, 1 under the app, 2 above it
+    private int mLetterStyle = Settings.DEFAULT_LETTER_STYLE;
+    private int mLetterColor = Settings.DEFAULT_LETTER_COLOR;
+    // where the letter of the app just measured sits: its visual centre, and for "with a line" the line's two ends
+    private float mLx, mLy, mLineX1, mLineY1, mLineX2, mLineY2;
+    private final Paint mPaintLetterLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mPaintLetterBadge = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private int letterColour() {
+        switch (mLetterColor) {
+            case 1: return mLightInk ? Color.rgb(28, 28, 30) : Color.WHITE;
+            case 2: return mLightInk ? Color.rgb(168, 120, 36) : Color.rgb(222, 178, 92);
+            case 3: { int ink = mPaintGridName.getColor(); return (ink & 0x00FFFFFF) | (mLightInk ? 0xCC000000 : 0xBF000000); }
+            default:
+                try {
+                    return Color.parseColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR)) | 0xFF000000;
+                } catch (Exception e) {
+                    return Color.rgb(224, 112, 72);
+                }
+        }
+    }
+
+    /** Sets up mPaintLetter for this icon size and style, and works out where the letter (and its line) go. */
+    private void measureLetter(RectF rect, int index) {
+        float w = rect.width(), r = w / 2f, cx = rect.centerX(), cy = rect.centerY();
+        float size = w * mLetterScale * (mLetterStyle == 0 ? 0.40f : mLetterStyle == 1 ? 0.50f : mLetterStyle == 2 ? 0.78f
+                : mLetterStyle == 3 ? 0.34f : 0.38f);
+        mPaintLetter.setTextSize(size);
+        mPaintLetter.setTypeface(Typeface.create("sans-serif-medium", mLetterStyle == 1 || mLetterStyle == 2 || mLetterStyle == 4
+                ? Typeface.BOLD : Typeface.NORMAL));
+        // a circle the letter (with its outline), or the badge, fits in
+        float half = size * (mLetterStyle == 3 ? 0.92f : 0.64f);
+        boolean vertical = mLetterPlace == 1 || mLetterPlace == 2;
+        mLetterLine = mLetterStyle == 4 && !vertical;
+        // same grid at any magnification: k is how much bigger this app is drawn right now
+        float k = mGridCache != null && mGridCache.getItemSize() > 0 ? w / mGridCache.getItemSize() : 1f;
+        float colGap = mGridCache != null ? mGridCache.getSpacingHorizontal() * k : w * 0.5f;
+        float rowGap = mGridCache != null ? mGridCache.getSpacingVertical() * k : w * 0.6f;
+        int cols = mGridCache != null ? Math.max(1, mGridCache.getItemCountHorizontal()) : 1;
+        float pad = w * 0.06f; // air between the letter and any ring
+        if (mLetterPlace == 3) {
+            // between apps: the letter sits where four apps meet (the point furthest from every app and its rings),
+            // sized so it touches none of their rings or gold marks, and a white line runs down from it through the
+            // middle of the gap before the letter's first app, the same space on both sides
+            float px = cx - (w + colGap) / 2f, py = cy - (w + rowGap) / 2f;
+            // how far the rings and gold marks of the apps around this spot actually reach
+            float reach = Math.max(outerReach(rect, index), reachBefore(rect, index, cols));
+            float room = (float) Math.hypot((w + colGap) / 2f, (w + rowGap) / 2f) - reach - w * 0.04f;
+            room = Math.max(room, w * LETTER_FLOOR);
+            // one size for every letter, about a third of an icon (the size setting scales it); smaller only where a
+            // neighbour's ring would touch it
+            if (mLetterStyle == 3) {
+                size = w * 0.20f * mLetterScale; // the badge's circle
+                size *= fitLetter(size, room) / 0.85f;
+                half = size * 0.85f;
+            } else {
+                float cap = w * 0.30f * mLetterScale; // a capital fits a circle 0.62 of its height across
+                cap *= fitLetter(cap * 0.62f, room);
+                size = cap / 0.72f;
+                half = cap / 2f;
+            }
+            mPaintLetter.setTextSize(size);
+            // the launcher's own type: the clock is thin, the date regular, so the letter is a light weight, not bold
+            mPaintLetter.setTypeface(Typeface.create(mLetterStyle == 1 || mLetterStyle == 2 ? "sans-serif-medium" : "sans-serif",
+                    mLetterStyle == 1 || mLetterStyle == 2 ? Typeface.BOLD : Typeface.NORMAL));
+            mLetterLine = true;
+            px = Math.max(px, half + 2f); // the first column: keep the letter on screen
+            py = Math.max(py, half + 2f);
+            mLetterHalf = half;
+            mLx = mLineX1 = mLineX2 = px;
+            mLy = py;
+            mLineY1 = py + half + Math.max(w * 0.15f, 3f * getResources().getDisplayMetrics().density * k); // clear of the letter
+            mLineY2 = cy + r * 0.80f;
+            return;
+        }
+        float reach = mLetterPlace == 1 ? reachBelow(rect, index) : outerReach(rect, index);
+        float start = Math.max(reach + pad, w * (mLetterPlace == 1 && mFavMark == 1 ? 0.75f : 0.83f)); // plain letters keep one distance, so a row of them lines up
+        if (vertical) {
+            float dir = mLetterPlace == 1 ? 1f : -1f;
+            int next = index + (int) dir * cols;
+            float tall = size * (mLetterStyle == 3 ? 0.92f : 0.51f); // half its height
+            float end = w + rowGap - (next < 0 || next >= mApps.size() ? r : dir > 0 ? outerReach(rect, next) : reachBelow(rect, next)) - pad; // where the next row's app begins
+            float room = (end - start) / 2f;
+            // a tight gap still takes a small letter (the air around it gives a little); with no gap at all it stays
+            // big enough to read and the ring goes behind it
+            if (room < w * 0.13f) room = room + pad * 0.8f >= w * 0.08f ? Math.min(w * 0.13f, room + pad * 0.8f) : w * 0.13f;
+            float fit = fitLetter(tall, room);
+            size *= fit;
+            tall *= fit;
+            mPaintLetter.setTextSize(size);
+            mLx = cx;
+            float at = Math.min(start + tall, Math.max((start + end) / 2f, end - tall));
+            // nearer its own app than the next row's, or it reads as that one's letter; only its own rings push it out
+            at = Math.min(at, Math.max((w + rowGap) / 2f - w * 0.06f, reach + pad + tall));
+            mLy = cy + dir * at;
+            mLetterHalf = tall;
+            return;
+        }
+        // the corner: out towards the point where four apps meet, never past it
+        float dx = w + colGap, dy = w + rowGap, far = (float) Math.hypot(dx, dy) / 2f;
+        float ux = dx / 2f / far, uy = dy / 2f / far;
+        float others = reachBefore(rect, index, cols);
+        float lw = Math.max(1.3f * getResources().getDisplayMetrics().density, w * 0.035f);
+        float gap = w * 0.06f + lw * 1.3f, len = w * 0.13f; // the line's own dark casing counts too
+        float room = far - Math.max(reach, others) - pad;
+        if (mLetterLine) room = Math.min(room, far - reach - gap - len - gap); // the line fits in between, touching neither
+        room = Math.max(room, w * LETTER_FLOOR);
+        float fit = fitLetter(half, room);
+        size *= fit;
+        half *= fit;
+        mPaintLetter.setTextSize(size);
+        float d = (mLetterLine ? reach + gap + len + gap : mLetterStyle == 3 ? reach + pad : start) + half;
+        d = Math.min(d, far);
+        // clear of the app to the left and the one above as well; the meeting point is the safest place there is
+        float toLeft = (float) Math.hypot(dx - d * ux, d * uy), toAbove = (float) Math.hypot(d * ux, dy - d * uy);
+        if (Math.min(toLeft, toAbove) < others + pad + half) d = far;
+        mLx = cx - d * ux;
+        mLy = cy - d * uy;
+        mLetterHalf = half;
+        float lineIn = reach + gap, lineOut = d - half - gap;
+        mLetterLine &= lineOut > lineIn;
+        mLineX1 = cx - lineIn * ux; mLineY1 = cy - lineIn * uy;
+        mLineX2 = cx - lineOut * ux; mLineY2 = cy - lineOut * uy;
+    }
+
+    /**
+     * How much to shrink a letter [half] big at the chosen size so that size 10 still fits in [room]. Every step of the
+     * size setting stays a different size: 10 fills the room, 5 stays as it is or takes most of it, 1 is well under.
+     */
+    private float fitLetter(float half, float room) {
+        float normal = half / mLetterScale, most = normal * 1.5f; // mLetterScale: 0.6 at size 1, 1 at 5, 1.5 at 10
+        if (most <= room) return 1f;
+        float mid = Math.min(normal, room * 0.8f);
+        float to = mLetterScale <= 1f ? mid * mLetterScale : mid + (room - mid) * (mLetterScale - 1f) / 0.5f;
+        return to / half;
+    }
+
+    // the smallest a letter gets: on a very full home, gold circles all around leave no free spot, and there a letter
+    // you can read on top of one (it has its own outline) beats one too small to see
+    private static final float LETTER_FLOOR = 0.16f;
+
+    /** Like outerReach, but downwards: the gold arc is only over the top. */
+    private float reachBelow(RectF rect, int index) {
+        if (mFavMark != 1 || !hasFavMark(index)) return outerReach(rect, index);
+        int mark = mFavMark;
+        mFavMark = Settings.FAV_MARK_OFF;
+        try {
+            return outerReach(rect, index);
+        } finally {
+            mFavMark = mark;
+        }
+    }
+
+    // how far the rings of the apps to the left, above, and above left reach
+    private float reachBefore(RectF rect, int index, int cols) {
+        float reach = rect.width() / 2f;
+        boolean left = index % cols != 0, above = index >= cols;
+        if (left) reach = Math.max(reach, outerReach(rect, index - 1));
+        if (left && NotificationDots.INSTANCE.getEnabled()) { // its orange dot sits in the corner on this side
+            float dot = Math.max(LensCalculator.convertDpToPixel(3f, getContext()), rect.width() * 0.12f);
+            reach = Math.max(reach, (rect.width() / 2f - dot * 0.6f) * 1.4142f + dot + LensCalculator.convertDpToPixel(1.5f, getContext()));
+        }
+        if (above) reach = Math.max(reach, outerReach(rect, index - cols));
+        if (left && above) reach = Math.max(reach, outerReach(rect, index - cols - 1));
+        return reach;
+    }
+
+    private float mLetterHalf = 0f; // measureLetter: half the letter's size, or the badge's radius
+
+    /** The tray is as big as it has to be to hold its letters: the first column's and the top or bottom row's stick out. */
+    private void growTrayForLetters(float corner) {
+        if (!mLettersOn || !mLettersEnabled) return;
+        float d = getResources().getDisplayMetrics().density, air = 5f * d;
+        float left = mTrayRect.left, top = mTrayRect.top, right = mTrayRect.right, bottom = mTrayRect.bottom;
+        for (int i = 0; i < mLetterStart.length; i++) {
+            if (!mLetterStart[i] || !restRect(i, mLetterRest)) continue;
+            measureLetter(mLetterRest, i);
+            float half = mLetterHalf + air;
+            left = Math.min(left, mLx - half);
+            top = Math.min(top, mLy - half);
+            bottom = Math.max(bottom, mLy + half);
+            // inside the round corner too: the letter's circle has to fit in the corner's
+            float x = mLx - left, y = mLy - top;
+            if (x < corner && y < corner) {
+                float in = Math.max(0f, corner - half) * 0.7071f;
+                left = Math.min(left, mLx - (corner - in));
+                top = Math.min(top, mLy - (corner - in));
+            }
+        }
+        float side = Math.max(0f, mTrayRect.left - left); // the same on both sides, or it looks crooked
+        left = Math.max(mInsets.left + 3f * d, mTrayRect.left - side);
+        right = Math.min(getWidth() - mInsets.right - 3f * d, mTrayRect.right + side);
+        mTrayRect.set(left, Math.max(mGridArea.top - 6f * d, top), right, Math.min(mGridArea.bottom + 6f * d, bottom));
+    }
+
+    private final RectF mLetterRest = new RectF();
+    private boolean mLetterLine = false; // measureLetter: draw the line this time
     private char[] mAppLetter = new char[0];
     private boolean[] mLetterStart = new boolean[0];
     private String mShownLetter = null;
     private final Paint mPaintLetter = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    // ---- Idle moments (docs/mockups/letters-and-idle-animations.html): HomeActivity picks one now and then when home
+    // sits untouched; the ones drawn on the grid live here. Each is short, plays once, and draws nothing otherwise.
+    public static final int IDLE_NONE = 0, IDLE_RING = 1, IDLE_GOLD = 2, IDLE_TRAY = 3, IDLE_PING = 4, IDLE_LETTERS = 5,
+            IDLE_WAVE = 6, IDLE_RIPPLE = 7, IDLE_BOXES = 8;
+    private int mIdleKind = IDLE_NONE;
+    private int mIdleTarget = -1;
+    private long mIdleStart = 0;
+    private long mIdleLength = 1;
+    private final RectF mIdleRect = new RectF();
+    private int[] mLetterRank = new int[0];
+    private final Paint mPaintIdle = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private android.graphics.RadialGradient mIdleShader;
+    private int mIdleShaderInk;
+    private final android.graphics.Matrix mIdleMatrix = new android.graphics.Matrix();
+    private final android.graphics.PathMeasure mIdleMeasure = new android.graphics.PathMeasure();
+    private final float[] mIdlePos = new float[2];
+    private final java.util.Random mIdleRandom = new java.util.Random();
+
+    /** Which grid idle moments make sense right now (each kind as a bit: 1 << kind). */
+    public int idleKinds() {
+        if (mApps == null || mApps.isEmpty() || mMoving || mAnimationMultiplier > 0.02f) return 0;
+        int kinds = 1 << IDLE_WAVE | 1 << IDLE_RIPPLE; // the apps themselves: every layout has them
+        if (mFree != null) { // boxes: the marks below are placed for the plain grid
+            return mFreePlace != null && !mFreePlace.boxes.isEmpty() ? kinds | 1 << IDLE_BOXES : kinds;
+        }
+        if (pickIdleTarget(IDLE_RING) >= 0) kinds |= 1 << IDLE_RING;
+        if (pickIdleTarget(IDLE_GOLD) >= 0) kinds |= 1 << IDLE_GOLD;
+        if (mTray && !mTrayRect.isEmpty()) kinds |= 1 << IDLE_TRAY;
+        if (pickIdleTarget(IDLE_PING) >= 0) kinds |= 1 << IDLE_PING;
+        if (mLettersOn && mLettersEnabled) kinds |= 1 << IDLE_LETTERS;
+        return kinds;
+    }
+
+    // a random app that fits the moment: one you use (ring), a favourite (gold) or a new one (ping)
+    private int pickIdleTarget(int kind) {
+        java.util.List<Integer> fit = new java.util.ArrayList<>();
+        int n = Math.min(mApps.size(), mAppIcons == null ? 0 : mAppIcons.size());
+        for (int i = 0; i < n; i++) {
+            if (mFocusFaded != null && mFocusFaded.contains(mApps.get(i).getPackageName().toString())) continue;
+            boolean ok = kind == IDLE_RING ? haloIntensity(i) > 0.35f : kind == IDLE_GOLD ? hasFavMark(i) : kind == IDLE_PING && isNewApp(i);
+            if (ok) fit.add(i);
+        }
+        return fit.isEmpty() ? -1 : fit.get(mIdleRandom.nextInt(fit.size()));
+    }
+
+    public void playIdle(int kind) {
+        mIdleKind = kind;
+        mIdleTarget = kind == IDLE_RING || kind == IDLE_GOLD || kind == IDLE_PING ? pickIdleTarget(kind) : -1;
+        mIdleRect.setEmpty();
+        mIdleStart = android.os.SystemClock.uptimeMillis();
+        int letters = 0;
+        for (boolean b : mLetterStart) if (b) letters++;
+        int cols = mGridCache == null ? 1 : mGridCache.getItemCountHorizontal(), rows = mGridCache == null ? 1 : mGridCache.getItemCountVertical();
+        if (kind == IDLE_RIPPLE) { // from any spot in the middle half of the grid
+            mRippleCol = cols * (0.25f + 0.5f * mIdleRandom.nextFloat());
+            mRippleRow = rows * (0.25f + 0.5f * mIdleRandom.nextFloat());
+        }
+        mIdleLength = kind == IDLE_WAVE ? (long) ((cols + rows) * WAVE_STEP + WAVE_BUMP)
+                : kind == IDLE_RIPPLE ? (long) (Math.hypot(cols, rows) * RIPPLE_STEP + WAVE_BUMP)
+                : kind == IDLE_BOXES ? 700 + (mFreePlace == null ? 0 : mFreePlace.boxes.size()) * 260L
+                : kind == IDLE_RING ? 1500 : kind == IDLE_GOLD ? 1100 : kind == IDLE_TRAY ? 3200 : kind == IDLE_PING ? 1400
+                : 600 + letters * 90L;
+        invalidate();
+    }
+
+    /** Any touch ends the moment at once. */
+    public void stopIdle() {
+        if (mIdleKind != IDLE_NONE) {
+            mIdleKind = IDLE_NONE;
+            invalidate();
+        }
+    }
+
+    private float idleProgress() {
+        if (mIdleKind == IDLE_NONE) return -1f;
+        float p = (android.os.SystemClock.uptimeMillis() - mIdleStart) / (float) mIdleLength;
+        if (p >= 1f || mMoving) {
+            mIdleKind = IDLE_NONE;
+            return -1f;
+        }
+        return p;
+    }
+
+    // the wave runs corner to corner through the apps, the ripple spreads from one spot; each app swells a little in turn
+    private static final float WAVE_STEP = 55f, RIPPLE_STEP = 95f, WAVE_BUMP = 460f;
+    private float mRippleCol, mRippleRow;
+
+    private void waveApp(RectF rect, int col, int row) {
+        if (mIdleKind != IDLE_WAVE && mIdleKind != IDLE_RIPPLE) return;
+        float after = mIdleKind == IDLE_WAVE ? (col + row) * WAVE_STEP
+                : (float) Math.hypot(col - mRippleCol, row - mRippleRow) * RIPPLE_STEP;
+        float t = (android.os.SystemClock.uptimeMillis() - mIdleStart - after) / WAVE_BUMP;
+        if (t <= 0f || t >= 1f) return;
+        float bump = (float) Math.sin(Math.PI * t);
+        float grow = rect.width() * 0.09f * bump, lift = mIdleKind == IDLE_WAVE ? rect.width() * 0.12f * bump : 0f;
+        rect.inset(-grow, -grow);
+        rect.offset(0f, -lift);
+    }
+
+    // how brightly box number n is lit while the boxes light up one after another
+    private float boxLight(int n) {
+        if (mIdleKind != IDLE_BOXES) return 0f;
+        float t = (android.os.SystemClock.uptimeMillis() - mIdleStart - n * 260f) / 700f;
+        return t <= 0f || t >= 1f ? 0f : (float) Math.sin(Math.PI * t);
+    }
+
+    // how far the A to Z wave has lifted this letter: 0 to 1 and back, one letter after another
+    private float letterWave(int index) {
+        if (mIdleKind != IDLE_LETTERS || index >= mLetterRank.length || mLetterRank[index] < 0) return 0f;
+        float t = (android.os.SystemClock.uptimeMillis() - mIdleStart) - mLetterRank[index] * 90f;
+        if (t < 0 || t > 420) return 0f;
+        return (float) Math.sin(Math.PI * t / 420f);
+    }
+
+    private void drawIdle(Canvas canvas) {
+        float p = idleProgress();
+        if (p < 0f) return;
+        float d = getResources().getDisplayMetrics().density;
+        float env = (float) Math.sin(Math.PI * p); // fade in and out
+        mPaintIdle.setShader(null);
+        mPaintIdle.setStyle(Paint.Style.STROKE);
+        mPaintIdle.setStrokeCap(Paint.Cap.ROUND);
+        int ink = mLightInk ? Color.rgb(40, 40, 44) : Color.WHITE;
+        if ((mIdleKind == IDLE_RING || mIdleKind == IDLE_GOLD || mIdleKind == IDLE_PING) && mIdleRect.isEmpty()) {
+            postInvalidateOnAnimation(); // the target is drawn this frame; the effect starts on the next
+            return;
+        }
+        float cx = mIdleRect.centerX(), cy = mIdleRect.centerY(), r = mIdleRect.width() / 2f;
+        if (mIdleKind == IDLE_RING) {
+            // a short bright arc runs once around the app's white ring
+            float rad = mHaloStyle == 3 ? r * 1.22f : r * 1.30f;
+            mPaintIdle.setStrokeWidth(Math.max(2f * d, r * 0.09f));
+            mPaintIdle.setColor(ink);
+            mPaintIdle.setAlpha((int) (235 * env));
+            RectF o = new RectF(cx - rad, cy - rad, cx + rad, cy + rad);
+            canvas.drawArc(o, -90f + 360f * p, 46f, false, mPaintIdle);
+        } else if (mIdleKind == IDLE_GOLD) {
+            // a four-point sparkle on the gold mark, top right
+            float rad = mIdleRect.width() * 0.77f, a = (float) Math.toRadians(-45);
+            float sx = cx + (float) Math.cos(a) * rad, sy = cy + (float) Math.sin(a) * rad;
+            float len = Math.max(5f * d, r * 0.34f) * (0.3f + 0.9f * env);
+            mPaintIdle.setStrokeWidth(Math.max(1.6f * d, r * 0.06f));
+            mPaintIdle.setColor(mLightInk ? Color.rgb(168, 120, 36) : Color.rgb(241, 208, 138));
+            mPaintIdle.setAlpha((int) (255 * env));
+            canvas.save();
+            canvas.rotate(45f * p, sx, sy);
+            canvas.drawLine(sx - len, sy, sx + len, sy, mPaintIdle);
+            canvas.drawLine(sx, sy - len, sx, sy + len, mPaintIdle);
+            canvas.restore();
+        } else if (mIdleKind == IDLE_PING) {
+            // the orange new-app dot sends out one ring
+            float ring = newDotRingRadius(mIdleRect, mIdleTarget);
+            float py = ring > 0f ? cy + ring : mIdleRect.bottom + getResources().getDimension(R.dimen.margin_new_app_tag);
+            float rr = getResources().getDimension(R.dimen.radius_new_app_tag);
+            mPaintIdle.setStrokeWidth(1.5f * d);
+            mPaintIdle.setColor(mPaintNewAppTag.getColor());
+            mPaintIdle.setAlpha((int) (230 * (1f - p)));
+            canvas.drawCircle(cx, py, rr * (1f + 2.6f * p), mPaintIdle);
+        } else if (mIdleKind == IDLE_TRAY) {
+            // a soft light travels once around the tray's edge
+            mIdleMeasure.setPath(mTrayClip, true);
+            float len = mIdleMeasure.getLength();
+            if (len > 0f && mIdleMeasure.getPosTan(len * p, mIdlePos, null)) {
+                float g = 26f * d;
+                mPaintIdle.setStyle(Paint.Style.FILL);
+                if (mIdleShader == null || mIdleShaderInk != ink) { // one unit gradient, moved with a matrix
+                    mIdleShader = new android.graphics.RadialGradient(0f, 0f, 1f,
+                            Color.argb(150, Color.red(ink), Color.green(ink), Color.blue(ink)), Color.TRANSPARENT,
+                            android.graphics.Shader.TileMode.CLAMP);
+                    mIdleShaderInk = ink;
+                }
+                mIdleMatrix.setScale(g, g);
+                mIdleMatrix.postTranslate(mIdlePos[0], mIdlePos[1]);
+                mIdleShader.setLocalMatrix(mIdleMatrix);
+                mPaintIdle.setShader(mIdleShader);
+                mPaintIdle.setAlpha((int) (255 * env));
+                canvas.drawCircle(mIdlePos[0], mIdlePos[1], g, mPaintIdle);
+                mPaintIdle.setShader(null);
+                mPaintIdle.setAlpha(255);
+            }
+        }
+        postInvalidateOnAnimation();
+    }
+
+    // ---- Suggestions (util/Suggestions.kt): a green ring on the app you usually open around now. It takes the place of the
+    // usage ring on that app and never reaches past it, so nothing else on home has to move. It comes up once, stays a few
+    // seconds and goes: a hint in the background, not something that asks for attention.
+    private String mSuggested = null;
+    private String mSuggestedWhy = null; // "first thing in the day", said with the name under the magnifier
+    private long mSuggestedSince = 0;
+    private Runnable mSuggestSeen = null;
+    private static final long RING_IN_MS = 300L, RING_STAY_MS = 3500L, RING_OUT_MS = 700L, RING_SEEN_MS = 1500L;
+    private final Paint mPaintSuggest = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Runnable mSuggestEnd = new Runnable() {
+        @Override
+        public void run() {
+            endSuggestion();
+        }
+    };
+
+    private static final int COOL_ALPHA = 105;
+    private java.util.Set<String> mCooling = java.util.Collections.emptySet();
+
+    public void setCooling(java.util.Set<String> pkgs) {
+        java.util.Set<String> next = pkgs == null ? java.util.Collections.<String>emptySet() : pkgs;
+        if (next.equals(mCooling)) return;
+        mCooling = next;
+        invalidate();
+    }
+
+    /** Show the ring on [pkg] once. [seen] runs when it has been on screen long enough to be seen. */
+    public void showSuggestion(String pkg, String why, Runnable seen) {
+        if (mSuggested != null) {
+            if (mSuggested.equals(pkg)) return; // on its way already
+            endSuggestion();
+        }
+        if (pkg == null) return;
+        mSuggested = pkg;
+        mSuggestedWhy = why;
+        mSuggestSeen = seen;
+        mSuggestedSince = android.os.SystemClock.uptimeMillis();
+        removeCallbacks(mSuggestEnd);
+        postDelayed(mSuggestEnd, RING_IN_MS + RING_STAY_MS + RING_OUT_MS);
+        invalidate();
+    }
+
+    /** The ring goes now (its time is over, or home is left). Counts as seen when it was there for a moment. */
+    public void endSuggestion() {
+        removeCallbacks(mSuggestEnd);
+        if (mSuggested == null) return;
+        boolean long_ = android.os.SystemClock.uptimeMillis() - mSuggestedSince >= RING_SEEN_MS;
+        Runnable seen = mSuggestSeen;
+        mSuggested = null;
+        mSuggestedWhy = null;
+        mSuggestSeen = null;
+        invalidate();
+        if (long_ && seen != null) seen.run();
+    }
+
+    private boolean ringOn(int index) {
+        if (mApps == null || index < 0 || index >= mApps.size()) return false;
+        if (mPicturing) return index == mExGlow && mSettings.getBoolean(Settings.KEY_SUGGESTIONS);
+        return mSuggested != null && mSuggested.equals(mApps.get(index).getPackageName().toString());
+    }
+
+    // 0 to 1: in, stay, out. Without motion it is simply there, then gone
+    private float ringStrength() {
+        if (mPicturing || mReducedMotion) return 1f;
+        long t = android.os.SystemClock.uptimeMillis() - mSuggestedSince;
+        if (t < RING_IN_MS) return t / (float) RING_IN_MS;
+        return Math.max(0f, Math.min(1f, (RING_IN_MS + RING_STAY_MS + RING_OUT_MS - t) / (float) RING_OUT_MS));
+    }
+
+    /** The ring stands in for the usage ring now (they change over half way through the fade). */
+    private boolean isSuggested(int index) {
+        return ringOn(index) && ringStrength() >= 0.5f;
+    }
+
+    private float suggestStroke(float w) {
+        return Math.max(LensCalculator.convertDpToPixel(2.2f, getContext()), w * 0.1f);
+    }
+
+    // its outer edge is the usage ring's outer edge, whatever the size
+    private float suggestRadius(float w) {
+        return usageReach(w) - suggestStroke(w) / 2f;
+    }
+
+    private float usageReach(float w) {
+        if (mHaloStyle == 3 && mUsageRingsEnabled) { // the ring of dots is a hair smaller
+            return w * 0.61f + Math.max(LensCalculator.convertDpToPixel(1.0f, getContext()), w * 0.04f);
+        }
+        return w * 0.65f + LensCalculator.convertDpToPixel(1.2f, getContext());
+    }
+
+    private int suggestGreen() {
+        return mLightInk ? Color.rgb(22, 146, 72) : Color.rgb(74, 226, 122);
+    }
+
+    private void drawSuggestionRing(Canvas canvas, RectF rect, int index) {
+        if (!ringOn(index)) return;
+        float strength = ringStrength();
+        float w = rect.width();
+        mPaintSuggest.setStyle(Paint.Style.STROKE);
+        mPaintSuggest.setColor(suggestGreen());
+        mPaintSuggest.setAlpha((int) (255 * strength));
+        mPaintSuggest.setStrokeWidth(suggestStroke(w));
+        canvas.drawCircle(rect.centerX(), rect.centerY(), suggestRadius(w), mPaintSuggest);
+        if (mPicturing || mReducedMotion) return;
+        long t = android.os.SystemClock.uptimeMillis() - mSuggestedSince;
+        if (strength < 1f) {
+            postInvalidateOnAnimation();
+        } else if (t < RING_IN_MS + RING_STAY_MS) {
+            postInvalidateDelayed(RING_IN_MS + RING_STAY_MS - t); // nothing moves until it starts to go
+        }
+    }
 
     private void buildLetters() {
         int n = mApps == null ? 0 : mApps.size();
@@ -1564,6 +2082,11 @@ public class LensView extends View implements GridAccessibility.Host {
             mAppLetter[i] = Character.isLetter(c) ? c : '#';
             mLetterStart[i] = i == 0 || mAppLetter[i] != mAppLetter[i - 1];
             if (mLetterStart[i]) groups++;
+        }
+        mLetterRank = new int[n];
+        int rank = 0;
+        for (int i = 0; i < n; i++) {
+            mLetterRank[i] = mLetterStart[i] ? rank++ : -1;
         }
         nickrout.lenslauncher.util.AppSorter.SortType sort = mSettings.getSortType();
         mLettersOn = !mFreeMode && groups > 1 && (sort == nickrout.lenslauncher.util.AppSorter.SortType.LABEL_ASCENDING
@@ -1609,33 +2132,60 @@ public class LensView extends View implements GridAccessibility.Host {
         if (!mLettersOn || !mLettersEnabled || index < 0 || index >= mLetterStart.length || !mLetterStart[index]) {
             return;
         }
-        int ink = mPaintGridName.getColor();
-        mPaintLetter.setColor((ink & 0x00FFFFFF) | (mLightInk ? 0xCC000000 : 0xBF000000));
-        float w = rect.width();
-        mPaintLetter.setTextSize(w * 0.46f * mLetterScale);
-        // Every letter keeps the same distance, as if every app had a usage ring, so they all line up the same way
-        // and none touches its icon or ring. Scales with the icon, so the gap holds under the magnifier too.
-        float reach = w * 0.78f + w * 0.05f; // clear of the usage ring and the favourite mark
-        float half = mPaintLetter.getTextSize() * 0.36f; // about half a capital letter
+        int col = letterColour();
+        measureLetter(rect, index);
+        mPaintLetter.setColor(col);
+        int saved = -1;
+        float bump = letterWave(index);
+        if (bump > 0f) {
+            saved = canvas.save();
+            float sc = 1f + 0.35f * bump; // the wave: each letter grows a little in turn, A first
+            canvas.scale(sc, sc, mLx, mLy);
+        }
+        try {
+            drawLetterNow(canvas, rect, index, col);
+        } finally {
+            if (saved >= 0) canvas.restoreToCount(saved);
+        }
+    }
+
+    private void drawLetterNow(Canvas canvas, RectF rect, int index, int col) {
         float centre = -(mPaintLetter.descent() + mPaintLetter.ascent()) / 2f;
         String letter = String.valueOf(mAppLetter[index]);
-        // a dark outline under the letter keeps it readable where it crosses a neighbour's ring or gold mark
+        int bg = mLightInk ? Color.argb(235, 244, 242, 238) : Color.argb(235, 13, 13, 15);
+        if (mLetterLine) {
+            float lw = Math.max(1.3f * getResources().getDisplayMetrics().density, rect.width() * 0.035f);
+            mPaintLetterLine.setStrokeCap(Paint.Cap.ROUND);
+            mPaintLetterLine.setStyle(Paint.Style.STROKE);
+            mPaintLetterLine.setColor(bg);
+            mPaintLetterLine.setStrokeWidth(lw * 2.6f);
+            canvas.drawLine(mLineX1, mLineY1, mLineX2, mLineY2, mPaintLetterLine);
+            // between apps the line is plain ink (white, dark in light mode) and only the letter wears the colour
+            mPaintLetterLine.setColor(mLetterPlace == 3 ? (mLightInk ? Color.argb(150, 40, 40, 44) : Color.argb(150, 245, 245, 247)) : col);
+            mPaintLetterLine.setStrokeWidth(mLetterPlace == 3 ? lw * 0.7f : lw);
+            canvas.drawLine(mLineX1, mLineY1, mLineX2, mLineY2, mPaintLetterLine);
+        }
+        if (mLetterStyle == 3) {
+            // badge: the letter in a small circle the tray's colour, with a coloured edge
+            float rb = mPaintLetter.getTextSize() * 0.85f;
+            mPaintLetterBadge.setStyle(Paint.Style.FILL);
+            mPaintLetterBadge.setColor(bg);
+            canvas.drawCircle(mLx, mLy, rb, mPaintLetterBadge);
+            mPaintLetterBadge.setStyle(Paint.Style.STROKE);
+            mPaintLetterBadge.setStrokeWidth(Math.max(1.2f * getResources().getDisplayMetrics().density, rb * 0.12f));
+            mPaintLetterBadge.setColor(col);
+            canvas.drawCircle(mLx, mLy, rb, mPaintLetterBadge);
+            canvas.drawText(letter, mLx, mLy + centre, mPaintLetter);
+            return;
+        }
+        // an outline in the tray's colour keeps the letter (and its line) readable where it crosses a ring or an icon
         mPaintLetterOutline.set(mPaintLetter);
         mPaintLetterOutline.setStyle(Paint.Style.STROKE);
         mPaintLetterOutline.setStrokeJoin(Paint.Join.ROUND);
-        mPaintLetterOutline.setStrokeWidth(mPaintLetter.getTextSize() * 0.22f);
-        mPaintLetterOutline.setColor(mLightInk ? Color.argb(235, 244, 242, 238) : Color.argb(235, 13, 13, 15)); // light background: light outline
-        float lx, ly;
-        if (mLetterPlace == 1) {
-            lx = rect.centerX();
-            ly = rect.centerY() + reach + half + centre;
-        } else {
-            float along = (reach + half) * 0.7071f; // up and left, on the diagonal
-            lx = rect.centerX() - along;
-            ly = rect.centerY() - along + centre;
-        }
-        canvas.drawText(letter, lx, ly, mPaintLetterOutline);
-        canvas.drawText(letter, lx, ly, mPaintLetter);
+        mPaintLetterOutline.setStrokeWidth(mPaintLetter.getTextSize() * (mLetterPlace == 3 ? 0.12f : 0.22f));
+        mPaintLetterOutline.setColor(bg);
+        canvas.drawText(letter, mLx, mLy + centre, mPaintLetterOutline);
+        canvas.drawText(letter, mLx, mLy + centre, mPaintLetter);
     }
 
     // tell home which letter the magnifier is on, only when it changes
@@ -1801,7 +2351,8 @@ public class LensView extends View implements GridAccessibility.Host {
 
     private void drawWorkspaceBackground(Canvas canvas) {
         // the shading is there to lift icons off a photo; a solid light page does not need it (it turned the edges grey)
-        if (mPageColor == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        // nor does a light wallpaper, where the icons and letters are dark on light already
+        if (mPageColor == 0 && !mLightInk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             mWorkspaceBackgroundDrawable.setBounds(0, 0, getWidth(), getHeight());
             mWorkspaceBackgroundDrawable.draw(canvas);
         }
@@ -1937,6 +2488,7 @@ public class LensView extends View implements GridAccessibility.Host {
                         }
                     }
 
+                    if (mDrawType == DrawType.APPS) waveApp(rect, xi, yi);
                     if (mDrawType == DrawType.APPS && groupOfIndex(currentIndex) != null) {
                         // inside a box: smaller, a touch lower, so the box has room for its name and an edge
                         float k = rect.width() * BOX_ICON_INSET;
@@ -1953,6 +2505,7 @@ public class LensView extends View implements GridAccessibility.Host {
         }
 
         drawQueuedLetters(canvas);
+        drawIdle(canvas);
 
         if (mMoving && !mAnimationHiding && mSelectIndex >= 0 && selectIndex != mSelectIndex && previousRect != null
                 && !(mTouchY < cancelLine())) { // never hold on to an app while the finger is in the cancel zone
@@ -2099,7 +2652,11 @@ public class LensView extends View implements GridAccessibility.Host {
                 mPaintIcons.setAlpha(255);
                 return;
             }
+            boolean cool = mCooling.contains(mApps.get(index).getPackageName().toString())
+                    || (mPicturing && index == mExCool && mSettings.getBoolean(Settings.KEY_COOL_DOWN));
+            if (cool) mPaintIcons.setAlpha(COOL_ALPHA); // cool-down: opened again and again this hour, it steps back a little
             canvas.drawBitmap(appIcon, mIconSrc, rect, mPaintIcons);
+            if (cool) mPaintIcons.setAlpha(255);
             if (index == mHighlightIndex) {
                 float d = getResources().getDisplayMetrics().density;
                 mPaintHighlight.setStyle(Paint.Style.STROKE);
@@ -2115,7 +2672,11 @@ public class LensView extends View implements GridAccessibility.Host {
                 drawUsageHalo(canvas, rect, index);
                 drawFavouriteMark(canvas, rect, index);
             }
+            drawSuggestionRing(canvas, rect, index);
             drawNotificationDot(canvas, rect, index);
+            if (index == mIdleTarget && mIdleKind != IDLE_NONE) {
+                mIdleRect.set(rect); // where the idle effect for this app is drawn, after the grid
+            }
 
             /**
              * Check if the app was installed Settings.SHOW_NEW_APP_TAG_DURATION ago, and if it has been opened since.
@@ -2144,7 +2705,7 @@ public class LensView extends View implements GridAccessibility.Host {
 
     // Small terracotta dot on apps with notifications waiting (Settings > Notification dots)
     private void drawNotificationDot(Canvas canvas, RectF rect, int index) {
-        if (!NotificationDots.has(mApps.get(index).getPackageName().toString())) {
+        if (!hasNotifDot(index)) {
             return;
         }
         String accent = mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR);
@@ -2170,6 +2731,7 @@ public class LensView extends View implements GridAccessibility.Host {
 
     /** Installed in the last 12 hours and not opened yet (never Melancholy itself), with the dot switched on. */
     private boolean isNewApp(int index) {
+        if (mPicturing && index == mExNew) return mSettings.getBoolean(Settings.KEY_SHOW_NEW_APP_TAG);
         return mSettings.getBoolean(Settings.KEY_SHOW_NEW_APP_TAG)
                 && mApps.get(index).getInstallDate() >= (System.currentTimeMillis() - Settings.SHOW_NEW_APP_TAG_DURATION)
                 && !getContext().getPackageName().equals(mApps.get(index).getPackageName().toString())
@@ -2180,14 +2742,165 @@ public class LensView extends View implements GridAccessibility.Host {
     /** The radius the new-app dot sits on when the app wears a ring: the white ring (or dots), else the gold mark. */
     private float newDotRingRadius(RectF rect, int index) {
         float r = rect.width() / 2f;
+        if (isSuggested(index)) return suggestRadius(rect.width());
         if (haloIntensity(index) > 0f) return mHaloStyle == 3 ? r * 1.22f : r * 1.30f;
         if (hasFavMark(index)) return rect.width() * 0.77f;
         return 0f;
     }
 
+    // ---- Pictures for Settings (ui/HomePicture.kt): the grid drawn once with the magnifier open, or with every mark on a
+    // few apps, without touching what is on screen. Example marks: these apps wear them only in that picture.
+    private boolean mPicturing = false;
+    private int mExRing = -1, mExFavRing = -1, mExDot = -1, mExNew = -1, mExGlow = -1, mExCool = -1, mExFav = -1;
+    private float mWasX, mWasY, mWasOpen;
+    private int mWasTouchAlpha, mWasTextAlpha, mWasTouchColor;
+
+    public void startPicture() {
+        mPicturing = true;
+        mWasX = mTouchX;
+        mWasY = mTouchY;
+        mWasOpen = mAnimationMultiplier;
+        mWasTouchColor = mPaintTouchSelection.getColor();
+        mWasTouchAlpha = mPaintTouchSelection.getAlpha();
+        mWasTextAlpha = mPaintText.getAlpha();
+    }
+
+    /** Open the magnifier on an app, by finger or by joystick (which adds the crosshair). */
+    public void openForPicture(int app, boolean byJoystick) {
+        RectF r = new RectF();
+        if (!restRect(app, r)) return;
+        mTouchX = r.centerX();
+        mTouchY = r.centerY();
+        if (byJoystick) { // between four apps, so the crosshair is on the background and not lost on an icon
+            RectF beside = new RectF();
+            float cell = cellWidth();
+            int next = nearestApp(r.centerX() + cell, r.centerY() + cell);
+            if (next >= 0 && next != app && restRect(next, beside)) {
+                mTouchX = (r.centerX() + beside.centerX()) / 2f;
+                mTouchY = (r.centerY() + beside.centerY()) / 2f;
+            }
+        }
+        mAnimationMultiplier = 1f;
+        mMoving = true;
+        mJoystickDriving = byJoystick;
+        mSelectIndex = app;
+        mPaintTouchSelection.setColor(parsedColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR), 1));
+        mPaintTouchSelection.setAlpha(255);
+        mPaintText.setAlpha(255);
+        notifyLensProgress(1f);
+    }
+
+    /** Put one of each mark that is switched on around this app. */
+    public void examplesForPicture(int app) {
+        RectF r = new RectF();
+        if (!restRect(app, r)) return;
+        float cx = r.centerX(), cy = r.centerY();
+        float dx = mGridCellWidth > 0f ? mGridCellWidth : r.width() * 1.3f;
+        mExFavRing = app;
+        mExRing = nearestApp(cx - dx, cy);
+        mExNew = nearestApp(cx + dx, cy);
+        mExFav = nearestApp(cx - dx, cy - dx);
+        mExDot = nearestApp(cx + dx, cy - dx);
+        mExGlow = nearestApp(cx - dx, cy + dx);
+        mExCool = nearestApp(cx + dx, cy + dx);
+    }
+
+    public void endPicture() {
+        if (mAnimationMultiplier != mWasOpen) notifyLensProgress(mWasOpen);
+        mPicturing = false;
+        mExRing = mExFavRing = mExDot = mExNew = mExGlow = mExCool = mExFav = -1;
+        mTouchX = mWasX;
+        mTouchY = mWasY;
+        mAnimationMultiplier = mWasOpen;
+        mMoving = false;
+        mJoystickDriving = false;
+        mSelectIndex = -1;
+        mRectToSelect = null;
+        mInsideRect = false;
+        mPaintTouchSelection.setColor(mWasTouchColor);
+        mPaintTouchSelection.setAlpha(mWasTouchAlpha);
+        mPaintText.setAlpha(mWasTextAlpha);
+        invalidate();
+    }
+
+    /** True while a finger, the joystick, a box or adjusting has the grid: not the moment for a picture. */
+    public boolean isBusy() {
+        return mMoving || mJoystickDriving || mFingerDriving || mAdjusting || mOpenGroup != null;
+    }
+
+    /** The app whose icon rests nearest to this point, or -1. */
+    public int nearestApp(float x, float y) {
+        RectF r = new RectF();
+        int best = -1;
+        float least = Float.MAX_VALUE;
+        for (int i = 0; i < appCount(); i++) {
+            if (!restRect(i, r)) continue;
+            float d = (float) Math.hypot(r.centerX() - x, r.centerY() - y);
+            if (d < least) {
+                least = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** Where the last row rests (its icons together), for the picture of "Last row". */
+    public boolean lastRowBounds(RectF out) {
+        RectF r = new RectF();
+        out.setEmpty();
+        for (int i = 0; i < appCount() && restRect(i, r); i++) { // thumb reach and boxes: not always the last apps
+            if (out.isEmpty() || r.top > out.top + r.height() / 2f) out.set(r);
+            else if (Math.abs(r.top - out.top) < r.height() / 2f) out.union(r);
+        }
+        return !out.isEmpty();
+    }
+
+    /** The app with the most first-of-a-letter apps close around it, so a picture of the letters shows some. */
+    public int mostLettersNear(float halfW, float halfH) {
+        int best = -1, most = -1;
+        RectF r = new RectF();
+        int n = Math.min(appCount(), mLetterStart.length);
+        float[] xs = new float[n], ys = new float[n];
+        for (int i = 0; i < n; i++) {
+            if (!restRect(i, r)) return -1;
+            xs[i] = r.centerX();
+            ys[i] = r.centerY();
+        }
+        for (int i = 0; i < n; i++) {
+            int count = 0;
+            for (int j = 0; j < n; j++) {
+                if (mLetterStart[j] && Math.abs(xs[j] - xs[i]) < halfW && Math.abs(ys[j] - ys[i]) < halfH) count++;
+            }
+            if (count > most) {
+                most = count;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** Width of one place in the grid (an icon and the gap beside it). */
+    public float cellWidth() {
+        RectF a = new RectF();
+        if (mGridCellWidth <= 0f && restRect(0, a)) return a.width() * 1.3f;
+        return mGridCellWidth;
+    }
+
+    private boolean hasNotifDot(int index) {
+        return (mPicturing && index == mExDot && NotificationDots.INSTANCE.getEnabled())
+                || NotificationDots.has(mApps.get(index).getPackageName().toString())
+                // a newer version is out: the same small dot on Melancholy's own icon
+                || (!mPicturing && getContext().getPackageName().equals(mApps.get(index).getPackageName().toString())
+                        && nickrout.lenslauncher.util.Updates.available(getContext()) != null);
+    }
+
     private float haloIntensity(int index) {
+        if (isSuggested(index)) return 0f; // the green ring is in its place
         if (!mUsageRingsEnabled || index < 0 || index >= mIdentifiers.length) {
             return 0f;
+        }
+        if (mPicturing && (index == mExRing || index == mExFavRing)) {
+            return index == mExRing ? 0.55f : 1f;
         }
         return mHaloFromSystem
                 ? nickrout.lenslauncher.util.SystemUsage.intensity(mApps.get(index).getPackageName().toString())
@@ -2195,7 +2908,8 @@ public class LensView extends View implements GridAccessibility.Host {
     }
 
     private boolean hasFavMark(int index) {
-        return mFavMark != Settings.FAV_MARK_OFF && index >= 0 && index < mFavourite.length && mFavourite[index];
+        return mFavMark != Settings.FAV_MARK_OFF && index >= 0 && index < mFavourite.length
+                && (mFavourite[index] || (mPicturing && (index == mExFavRing || index == mExFav)));
     }
 
     /**
@@ -2208,6 +2922,7 @@ public class LensView extends View implements GridAccessibility.Host {
             float stroke = Math.max(LensCalculator.convertDpToPixel(1.2f, getContext()), w * 0.035f);
             return w * 0.77f + stroke * (mFavMark == 3 ? 2.5f : 0.5f);
         }
+        if (isSuggested(index)) return usageReach(w);
         if (haloIntensity(index) > 0f) {
             return mHaloStyle == 3 ? r * 1.22f + Math.max(LensCalculator.convertDpToPixel(1.0f, getContext()), r * 0.08f)
                     : r * 1.30f + LensCalculator.convertDpToPixel(1.2f, getContext());
@@ -2260,7 +2975,7 @@ public class LensView extends View implements GridAccessibility.Host {
             // twenty-two small dots with clear gaps, big enough not to blend into the icon
             float dot = Math.max(LensCalculator.convertDpToPixel(1.0f, getContext()), r * 0.08f);
             // the orange notification dot sits on this ring: leave the dots under it out, with a little room
-            boolean badge = NotificationDots.has(mApps.get(index).getPackageName().toString());
+            boolean badge = hasNotifDot(index);
             float br = Math.max(LensCalculator.convertDpToPixel(3f, getContext()), rect.width() * 0.12f);
             float bx = rect.right - br * 0.6f, by = rect.top + br * 0.6f;
             float clear = br + LensCalculator.convertDpToPixel(1.5f, getContext()) + dot * 1.6f;
@@ -2288,11 +3003,27 @@ public class LensView extends View implements GridAccessibility.Host {
 
     private void drawAppName(Canvas canvas, RectF rect) {
         if (mSettings.getBoolean(Settings.KEY_SHOW_NAME_APP_HOVER) && mMoving) {
-            canvas.drawText((String) mApps.get(mSelectIndex).getLabel(),
-                    rect.centerX(),
-                    rect.top - getResources().getDimension(R.dimen.margin_lens_text),
-                    mPaintText);
+            String name = String.valueOf(mApps.get(mSelectIndex).getLabel());
+            float y = rect.top - getResources().getDimension(R.dimen.margin_lens_text);
+            canvas.drawText(name, nameX(name, rect), y, mPaintText);
+            if (mSuggestedWhy != null && ringOn(mSelectIndex)) { // and why it wears the ring
+                float size = mPaintText.getTextSize();
+                int ink = mPaintText.getColor(), alpha = mPaintText.getAlpha();
+                mPaintText.setTextSize(size * 0.8f);
+                mPaintText.setColor(suggestGreen());
+                mPaintText.setAlpha(alpha);
+                canvas.drawText(mSuggestedWhy, nameX(mSuggestedWhy, rect), y - size * 1.15f, mPaintText);
+                mPaintText.setTextSize(size);
+                mPaintText.setColor(ink);
+                mPaintText.setAlpha(alpha);
+            }
         }
+    }
+
+    // centred on the app, but never cut by the edge of the screen
+    private float nameX(String text, RectF rect) {
+        float half = mPaintText.measureText(text) / 2f + LensCalculator.convertDpToPixel(4f, getContext());
+        return half * 2f >= getWidth() ? getWidth() / 2f : Math.max(half, Math.min(getWidth() - half, rect.centerX()));
     }
 
     private void drawNewAppTag(Canvas canvas, RectF rect, int index) {
@@ -2302,13 +3033,11 @@ public class LensView extends View implements GridAccessibility.Host {
         if (letterUnder(index)) {
             // the letter sits where the dot would: the dot goes beside it, on its baseline, like a full stop
             // (docs/mockups/letter-dot.png, option 2)
-            float w = rect.width();
-            mPaintLetter.setTextSize(w * 0.46f * mLetterScale);
-            float half = mPaintLetter.getTextSize() * 0.36f;
-            float glyphMid = rect.centerY() + w * 0.83f + half;
+            measureLetter(rect, index);
+            float half = mLetterStyle == 3 ? mPaintLetter.getTextSize() * 0.85f : mPaintLetter.getTextSize() * 0.36f;
             float r = getResources().getDimension(R.dimen.radius_new_app_tag) * 0.8f;
-            float lw = mPaintLetter.measureText(String.valueOf(mAppLetter[index]));
-            canvas.drawCircle(rect.centerX() + lw / 2f + mPaintLetter.getTextSize() * 0.14f + r, glyphMid + half - r, r, mPaintNewAppTag);
+            float lw = mLetterStyle == 3 ? half * 2f : mPaintLetter.measureText(String.valueOf(mAppLetter[index]));
+            canvas.drawCircle(mLx + lw / 2f + mPaintLetter.getTextSize() * 0.14f + r, mLy + half - r, r, mPaintNewAppTag);
             return;
         }
         float rr = getResources().getDimension(R.dimen.radius_new_app_tag);
@@ -2330,6 +3059,7 @@ public class LensView extends View implements GridAccessibility.Host {
     }
 
     private void performHoverVibration() {
+        if (mPicturing) return;
         if (mInsideRect) {
             if (mMustVibrate) {
                 if (mSettings.getBoolean(Settings.KEY_VIBRATE_APP_HOVER) && !mAnimationHiding) {

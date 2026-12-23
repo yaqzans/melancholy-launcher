@@ -110,11 +110,14 @@ public class HomeActivity extends BaseActivity implements Observer {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_home);
         ButterKnife.bind(this);
+        sHome = new java.lang.ref.WeakReference<>(this);
         mPackageManager = getPackageManager();
         mLensView.setPackageManager(mPackageManager);
         setupClock();
         nickrout.lenslauncher.util.NotificationDots.addListener(mDotsChanged);
         listenForWallpaperChanges();
+        listenForHeadphones();
+        listenForCharger();
         // Back on the home screen does nothing (predictive back skips onBackPressed on Android 16)
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
@@ -124,6 +127,10 @@ public class HomeActivity extends BaseActivity implements Observer {
                 }
                 if (mLensView.isAdjusting()) {
                     exitAdjust(false); // Back while adjusting = Done
+                    return;
+                }
+                if (mPreviewBar != null && !mApplyingWallpaper) {
+                    cancelWallpaperPreview(); // Back leaves the preview, nothing set
                 }
             }
         });
@@ -159,6 +166,11 @@ public class HomeActivity extends BaseActivity implements Observer {
                     enterAdjust();
                 }
             });
+        }
+
+        if (savedInstanceState != null && savedInstanceState.getParcelable(EXTRA_WALLPAPER_PREVIEW) != null) {
+            mPhotoPlaceWas = savedInstanceState.getFloatArray(STATE_PHOTO_PLACE);
+            startWallpaperPreview((android.net.Uri) savedInstanceState.getParcelable(EXTRA_WALLPAPER_PREVIEW));
         }
 
         mLensView.setSystemUiVisibility(
@@ -212,7 +224,7 @@ public class HomeActivity extends BaseActivity implements Observer {
             @Override
             public boolean onLongClick(View view) {
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                startActivity(new Intent(HomeActivity.this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_PAGE, 0));
+                startActivity(new Intent(HomeActivity.this, SettingsActivity.class)); // opens where you left it
                 overridePendingTransition(R.anim.fade_in, R.anim.home_recede);
                 return true;
             }
@@ -631,17 +643,275 @@ public class HomeActivity extends BaseActivity implements Observer {
     private boolean mLightPageApplied = false; // part of the cache key: the scrims depend on the page too
     private Object mWallpaperListener; // WallpaperManager.OnColorsChangedListener on Android 8.1+
 
+    // ---- Pictures for Settings (ui/HomePicture.kt): home draws itself with a look that is not chosen yet. It puts the
+    // pretend values on, draws, and takes them off again before anything else can run, so nothing on screen or saved changes.
+    private static java.lang.ref.WeakReference<HomeActivity> sHome = new java.lang.ref.WeakReference<>(null);
+    private static int sHomeWidth = 0, sHomeHeight = 0; // as last seen on screen
+    private static androidx.core.view.WindowInsetsCompat sHomeInsets;
+    private boolean mPicturing = false;
+    private String mEventLine; // the next event as last read, for pictures
+    private int mPictureNote = 0; // what in the picture is made up (weather or an event you have not allowed yet)
+
+    // home, when it is there and calm enough to be drawn
+    private static HomeActivity homeForPicture() {
+        HomeActivity home = sHome.get();
+        if (home == null || home.isFinishing() || home.isDestroyed() || home.previewing() || home.mPicturing || home.mLensView.isBusy()
+                || home.mApps == null || home.mApps.isEmpty()) {
+            return null;
+        }
+        View root = home.pictureRoot();
+        if (root.getWidth() <= 0 || root.getHeight() <= 0) {
+            // made again behind Settings (light or dark was switched) and never shown yet: the size and edges it had before
+            if (sHomeWidth <= 0) {
+                return null;
+            }
+            if (sHomeInsets != null) {
+                androidx.core.view.ViewCompat.dispatchApplyWindowInsets(root, sHomeInsets);
+            }
+            root.layout(0, 0, sHomeWidth, sHomeHeight);
+            home.layOutForPicture();
+        } else {
+            sHomeWidth = root.getWidth();
+            sHomeHeight = root.getHeight();
+            androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(root);
+            if (insets != null) {
+                sHomeInsets = insets;
+            }
+        }
+        return home;
+    }
+
+    private View pictureRoot() {
+        return findViewById(android.R.id.content);
+    }
+
+    /** How wide a picture of the whole phone is at this height, 0 when home is not there to be drawn. */
+    static int pictureWidth(int height) {
+        HomeActivity home = homeForPicture();
+        return home == null ? 0 : Math.round(height * home.pictureRoot().getWidth() / (float) home.pictureRoot().getHeight());
+    }
+
+    /** The apps the close-up shows, by their place in the grid: their icons are loaded in the look being tried. */
+    static java.util.Map<Integer, App> appsInCloseUp(HomePicture.Spot spot, int closeW, int closeH) {
+        HomeActivity home = homeForPicture();
+        if (home == null) return null;
+        android.graphics.RectF part = home.closeUp(spot, home.centreApp(spot, closeW, closeH), closeW, closeH);
+        android.graphics.RectF r = new android.graphics.RectF();
+        java.util.Map<Integer, App> out = new java.util.HashMap<>();
+        for (int i = 0; i < home.mApps.size(); i++) {
+            if (home.mLensView.appBounds(i, r) && android.graphics.RectF.intersects(r, part)) out.put(i, home.mApps.get(i));
+        }
+        return out;
+    }
+
+    /** Home drawn with these values instead of the saved ones, or null when it cannot be drawn. Nothing is saved. */
+    static HomePicture.Shot picture(java.util.Map<String, Object> tried, HomePicture.Spot spot, int phoneW, int closeW, int h,
+                                    java.util.Map<Integer, Bitmap> icons) {
+        HomeActivity home = homeForPicture();
+        return home == null ? null : home.drawPicture(tried, spot, phoneW, closeW, h, icons);
+    }
+
+    private HomePicture.Shot drawPicture(java.util.Map<String, Object> tried, HomePicture.Spot spot, int phoneW, int closeW, int h,
+                                         java.util.Map<Integer, Bitmap> icons) {
+        CharSequence extraWas = mClockExtra.getText();
+        java.util.Map<Integer, Bitmap> iconsWere = new java.util.HashMap<>();
+        boolean sorted = tried.containsKey(Settings.KEY_SORT_TYPE);
+        mPicturing = true;
+        mPictureNote = 0;
+        mLensView.animate().cancel(); // home just made again fades its apps in: not in a picture
+        mLensView.setAlpha(1f);
+        mLensView.setScaleX(1f);
+        mLensView.setScaleY(1f);
+        mLensView.startPicture();
+        Settings.startTrying(tried);
+        try {
+            if (icons != null) {
+                for (java.util.Map.Entry<Integer, Bitmap> e : icons.entrySet()) {
+                    if (e.getKey() < mAppIcons.size()) iconsWere.put(e.getKey(), mAppIcons.set(e.getKey(), e.getValue()));
+                }
+            }
+            if (sorted) sortForPicture();
+            applyInk();
+            applyClockSetting();
+            for (TextView t : new TextView[]{mClockTime, mClockDate, mClockZone}) { // clocks stand still while home is away: bring them up to now
+                ((android.widget.TextClock) t).setFormat12Hour(((android.widget.TextClock) t).getFormat12Hour());
+            }
+            layOutForPicture();
+            int centre = centreApp(spot, closeW, h);
+            if (spot == HomePicture.Spot.MARKS || spot == HomePicture.Spot.COLOUR) mLensView.examplesForPicture(centre);
+            boolean lens = spot == HomePicture.Spot.LENS || spot == HomePicture.Spot.JOYSTICK_LENS || spot == HomePicture.Spot.COLOUR;
+            android.graphics.RectF part = closeUp(spot, centre, closeW, h);
+            if (lens) {
+                mLensView.openForPicture(centre, spot == HomePicture.Spot.JOYSTICK_LENS);
+                if (spot == HomePicture.Spot.JOYSTICK_LENS) mJoystick.setAlpha(1f); // it stays while the thumb is on it
+            }
+            View root = pictureRoot();
+            Bitmap phone = icons != null || spot == HomePicture.Spot.ICONS ? null // only the apps in the close-up have the new icons
+                    : drawPart(root, new android.graphics.RectF(0, 0, root.getWidth(), root.getHeight()), phoneW, h);
+            int note = mPictureNote != 0 ? mPictureNote
+                    : spot == HomePicture.Spot.MARKS || spot == HomePicture.Spot.COLOUR ? R.string.preview_note_marks
+                    : spot == HomePicture.Spot.WHOLE && !lightPage() && !mSettings.getString(Settings.KEY_BACKGROUND).equals("Color")
+                    ? R.string.preview_note_wallpaper : 0;
+            return new HomePicture.Shot(phone, drawPart(root, part, closeW, h), note);
+        } finally {
+            Settings.stopTrying();
+            mLensView.endPicture();
+            for (java.util.Map.Entry<Integer, Bitmap> e : iconsWere.entrySet()) mAppIcons.set(e.getKey(), e.getValue());
+            if (sorted) mLensView.setApps(mApps, mAppIcons);
+            applyInk();
+            applyClockSetting();
+            mClockExtra.setText(extraWas);
+            layOutForPicture();
+            mPicturing = false;
+        }
+    }
+
+    private void sortForPicture() {
+        ArrayList<App> apps = new ArrayList<>(mApps);
+        java.util.IdentityHashMap<App, Bitmap> of = new java.util.IdentityHashMap<>();
+        for (int i = 0; i < mApps.size() && i < mAppIcons.size(); i++) of.put(mApps.get(i), mAppIcons.get(i));
+        nickrout.lenslauncher.util.AppSorter.sort(apps, mSettings.getSortType());
+        ArrayList<Bitmap> icons = new ArrayList<>();
+        for (App a : apps) icons.add(of.get(a));
+        mLensView.setApps(apps, icons);
+    }
+
+    // home is not on screen, so nothing lays it out for us; twice, because the grid's place follows the clock and the row
+    private void layOutForPicture() {
+        View root = pictureRoot();
+        int w = root.getWidth(), h = root.getHeight(), l = root.getLeft(), t = root.getTop();
+        for (int pass = 0; pass < 2; pass++) {
+            root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+            root.layout(l, t, l + w, t + h);
+            updateGridBottom();
+            updateGridTop();
+        }
+    }
+
+    // the app in the middle of the close-up: where the letters are, or the middle of the grid
+    private int centreApp(HomePicture.Spot spot, int closeW, int closeH) {
+        if (spot == HomePicture.Spot.LETTERS) {
+            float across = closeAcross(spot);
+            int i = mLensView.mostLettersNear(across * 0.4f, across * 0.4f * closeH / closeW);
+            if (i >= 0) return i;
+        }
+        View root = pictureRoot();
+        float top = mClock.getVisibility() == View.VISIBLE ? mClock.getBottom() : 0;
+        float bottom = mFocusRow.getVisibility() == View.VISIBLE ? mFocusRow.getTop()
+                : mJoystick.getVisibility() == View.VISIBLE ? mJoystick.getTop() : root.getHeight();
+        return mLensView.nearestApp(root.getWidth() / 2f, (top + bottom) / 2f);
+    }
+
+    // how much of home's width the close-up shows
+    private float closeAcross(HomePicture.Spot spot) {
+        float w = pictureRoot().getWidth();
+        switch (spot) {
+            case MARKS:
+            case LETTERS:
+            case ICONS:
+                return Math.min(w, mLensView.cellWidth() * 4.6f);
+            case LENS:
+            case JOYSTICK_LENS:
+            case COLOUR:
+                return w * 0.72f;
+            default:
+                return w;
+        }
+    }
+
+    private android.graphics.RectF closeUp(HomePicture.Spot spot, int centre, int closeW, int closeH) {
+        View root = pictureRoot();
+        int w = root.getWidth(), h = root.getHeight();
+        float cx = w / 2f, cy = h / 2f, across = closeAcross(spot);
+        android.graphics.RectF r = new android.graphics.RectF();
+        switch (spot) {
+            case WHOLE:
+            case CLOCK:
+                if (mClock.getVisibility() == View.VISIBLE) { // from just above the time down
+                    cy = mClock.getTop() - 12 * getResources().getDisplayMetrics().density + across * closeH / closeW / 2f;
+                } else {
+                    cy = 0;
+                }
+                break;
+            case BOTTOM:
+                cy = h; // the bottom
+                break;
+            case FOCUS_ROW:
+                cy = mFocusRow.getVisibility() == View.VISIBLE ? (mFocusRow.getTop() + mFocusRow.getBottom()) / 2f : h;
+                break;
+            case LAST_ROW:
+                if (mLensView.lastRowBounds(r)) cy = r.centerY();
+                break;
+            default:
+                if (mLensView.appBounds(centre, r)) {
+                    cx = r.centerX();
+                    cy = r.centerY();
+                }
+        }
+        return HomePicture.window(cx, cy, across, closeW, closeH, w, h);
+    }
+
+    private Bitmap drawPart(View root, android.graphics.RectF part, int w, int h) {
+        Bitmap out = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(out);
+        canvas.drawColor(wallpaperTone()); // the wallpaper itself cannot be read by apps: its main colour stands in
+        canvas.scale(w / part.width(), h / part.height());
+        canvas.translate(-part.left, -part.top);
+        root.draw(canvas);
+        return out;
+    }
+
+    private int wallpaperTone() {
+        int tone = android.graphics.Color.BLACK;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            try {
+                android.app.WallpaperColors c = android.app.WallpaperManager.getInstance(this)
+                        .getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM);
+                if (c != null) tone = c.getPrimaryColor().toArgb();
+            } catch (Exception ignored) {
+                // no colours: black, as before
+            }
+        }
+        return tone;
+    }
+
+    // Light mode on? In a picture of "Light or dark" the answer is the choice being tried, not the screen's own.
+    private boolean lightPage() {
+        if (mPicturing && Settings.isTried(Settings.KEY_NIGHT_MODE)) {
+            switch (mSettings.getNightMode()) {
+                case androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO:
+                    return true;
+                case androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES:
+                    return false;
+                default:
+                    return (android.content.res.Resources.getSystem().getConfiguration().uiMode
+                            & android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            }
+        }
+        return getResources().getBoolean(R.bool.panelLightBars) && !previewing();
+    }
+
+    private int lightPageColor() {
+        android.content.res.Configuration day = new android.content.res.Configuration(getResources().getConfiguration());
+        day.uiMode = (day.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK) | android.content.res.Configuration.UI_MODE_NIGHT_NO;
+        return androidx.core.content.ContextCompat.getColor(createConfigurationContext(day), R.color.panelBg);
+    }
+
     private void applyInk() {
         // Light mode (Settings > Light or dark): the home page takes the panels' warm colour, so every screen matches
-        boolean lightPage = getResources().getBoolean(R.bool.panelLightBars);
-        int page = lightPage ? androidx.core.content.ContextCompat.getColor(this, R.color.panelBg) : 0;
+        boolean lightPage = lightPage();
+        int page = lightPage ? lightPageColor() : 0;
         mLensView.setPageColor(page);
         // the whole window, not just the grid view, so no wallpaper shows at the top and bottom edges
-        getWindow().getDecorView().setBackgroundColor(page);
-        if (mWallpaperIsLight == null && !lightPage) {
+        if (previewing()) {
+            getWindow().getDecorView().setBackground(new PhotoDrawable(mPreviewWall, mPhotoPlace)); // the photo being tried
+        } else {
+            getWindow().getDecorView().setBackgroundColor(page);
+        }
+        if (mWallpaperIsLight == null && !lightPage && !previewing()) {
             mWallpaperIsLight = nickrout.lenslauncher.util.Ink.isLightWallpaper(this);
         }
-        boolean light = lightPage || Boolean.TRUE.equals(mWallpaperIsLight);
+        boolean light = lightPage || (previewing() ? mPreviewLight : Boolean.TRUE.equals(mWallpaperIsLight));
         if (mLightWallpaper != null && mLightWallpaper == light && mLightPageApplied == lightPage) {
             return;
         }
@@ -698,7 +968,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         int mode = mSettings.getInt(Settings.KEY_CLOCK_SUBTITLE, Settings.DEFAULT_CLOCK_SUBTITLE);
         mClockExtra.setVisibility(mode == 1 || mode == 2 || mode == 4 ? View.VISIBLE : View.GONE);
         mClockZone.setVisibility(mode == 3 ? View.VISIBLE : View.GONE);
-        if (mBatteryRegistered && mode != 2) {
+        if (mBatteryRegistered && mode != 2 && !mPicturing) {
             unregisterReceiver(mBatteryReceiver);
             mBatteryRegistered = false;
         }
@@ -714,13 +984,26 @@ public class HomeActivity extends BaseActivity implements Observer {
                 mClockExtra.setText(getString(R.string.clock_next_alarm, when));
             }
         } else if (mode == 2) {
-            if (!mBatteryRegistered) {
+            if (mPicturing) {
+                Intent now = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)); // asks once, listens to nothing
+                if (now != null) {
+                    showBattery(now);
+                }
+            } else if (!mBatteryRegistered) {
                 Intent sticky = registerReceiver(mBatteryReceiver,
                         new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                 mBatteryRegistered = true;
                 if (sticky != null) {
                     showBattery(sticky);
                 }
+            }
+        } else if (mode == 4 && mPicturing) {
+            // never the calendar itself here: it is slow, and this is the main thread
+            if (mEventLine != null) {
+                mClockExtra.setText(mEventLine);
+            } else if (Settings.isTried(Settings.KEY_CLOCK_SUBTITLE)) {
+                mClockExtra.setText(R.string.preview_example_event);
+                mPictureNote = R.string.preview_note_event;
             }
         } else if (mode == 4) {
             // calendar read off the main thread; the line keeps its old text until the new one is ready
@@ -733,6 +1016,7 @@ public class HomeActivity extends BaseActivity implements Observer {
                         @Override
                         public void run() {
                             if (mSettings.getInt(Settings.KEY_CLOCK_SUBTITLE, Settings.DEFAULT_CLOCK_SUBTITLE) == 4) {
+                                mEventLine = line;
                                 mClockExtra.setText(line);
                             }
                         }
@@ -753,12 +1037,15 @@ public class HomeActivity extends BaseActivity implements Observer {
     // Weather (Settings > Home > Weather): the last answer at once, then a refresh in the background if it is old
     private void applyWeather() {
         final int mode = mSettings.getInt(Settings.KEY_WEATHER, Settings.DEFAULT_WEATHER);
-        if (mode == 0 || !nickrout.lenslauncher.util.Weather.hasLocation(this)) {
+        if (mode == 0 || (!Settings.isTried(Settings.KEY_WEATHER) && !nickrout.lenslauncher.util.Weather.hasLocation(this))) {
             mClockWeather.setVisibility(View.GONE);
             mClockWeatherLine.setVisibility(View.GONE);
             return;
         }
         showWeather(mode);
+        if (mPicturing) {
+            return; // the last answer is enough for a picture
+        }
         final android.content.Context app = getApplicationContext();
         new Thread(new Runnable() {
             @Override
@@ -777,6 +1064,10 @@ public class HomeActivity extends BaseActivity implements Observer {
 
     private void showWeather(int mode) {
         nickrout.lenslauncher.util.Weather.Now now = nickrout.lenslauncher.util.Weather.cached(this);
+        if (now == null && Settings.isTried(Settings.KEY_WEATHER)) {
+            now = new nickrout.lenslauncher.util.Weather.Now(24, 1, 28, 19, null);
+            mPictureNote = R.string.preview_note_weather;
+        }
         boolean has = now != null && mode != 0;
         mClockWeather.setVisibility(has && mode == 1 ? View.VISIBLE : View.GONE);
         mClockWeatherLine.setVisibility(has && mode == 2 ? View.VISIBLE : View.GONE);
@@ -804,7 +1095,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     private int mHomeStyle = -1;
 
     private void applyHomeStyle() {
-        int style = mSettings.getInt(Settings.KEY_HOME_STYLE, Settings.DEFAULT_HOME_STYLE);
+        int style = mSettings.homeStyle();
         mLensView.setTray(style == 1);
         boolean editorial = style == 2;
         android.widget.LinearLayout clock = (android.widget.LinearLayout) mClock;
@@ -849,16 +1140,21 @@ public class HomeActivity extends BaseActivity implements Observer {
 
     // the focus row: favourites first, then the most recent apps, up to the count chosen in Settings (3 to 6)
     private void fillFocusRow() {
+        stopTouch(); // its icons are about to be replaced
         mFocusRow.removeAllViews();
         if (mApps == null || mAppIcons == null) {
             return;
         }
-        java.util.LinkedHashSet<String> wanted = new java.util.LinkedHashSet<>(PinStore.pinned(this));
-        wanted.addAll(nickrout.lenslauncher.util.UsageTracker.recentIdentifiers(8));
+        java.util.LinkedHashSet<String> wanted = new java.util.LinkedHashSet<>();
+        if (mSettings.focusRowPicks()) wanted.addAll(mSettings.focusRowPicked()); // Settings > Focus row > Apps I pick
+        if (wanted.isEmpty()) {
+            wanted.addAll(PinStore.pinned(this)); // or (also until something is picked) favourites first, then recent apps
+            wanted.addAll(nickrout.lenslauncher.util.UsageTracker.recentIdentifiers(8));
+        }
         float d = getResources().getDisplayMetrics().density;
         int[] sizes = {36, 44, 52, 60}; // Settings > Home > Focus row icon size
         int size = sizes[Math.max(0, Math.min(3, mSettings.getInt(Settings.KEY_FOCUS_ROW_SIZE, Settings.DEFAULT_FOCUS_ROW_SIZE)))];
-        int count = 3 + Math.max(0, Math.min(3, mSettings.getInt(Settings.KEY_FOCUS_ROW_COUNT, Settings.DEFAULT_FOCUS_ROW_COUNT)));
+        int count = mSettings.focusRowSize();
         // fit the row to the screen: shrink the gap first, then the icons, so six large icons still fit a narrow phone
         float avail = getResources().getDisplayMetrics().widthPixels / d - 32;
         float gapF = Math.min(14f, (avail - count * size) / (count * 2f));
@@ -969,11 +1265,274 @@ public class HomeActivity extends BaseActivity implements Observer {
         }
     };
 
+    // ---- Idle moments (docs/mockups/letters-and-idle-animations.html): when home sits untouched, one small animation
+    // now and then, picked from what is on screen, never two at once. A light along the line, a ripple from the joystick,
+    // the clock breathing, and on the grid a glint round a ring, a sparkle on a favourite, a light round the tray, a ping
+    // from a new app, a wave through the letters. Any touch stops them; none with Battery saver or animations off.
+    private static final int IDLE_LINE = 100, IDLE_JOY = 101, IDLE_CLOCK = 102, IDLE_ROW_WAVE = 103,
+            IDLE_ROW_BREATH = 104, IDLE_HEADER_LINE = 105, IDLE_DATE = 106;
+    private android.animation.Animator mTouch; // the one running on home's own views (HomeTouches)
+    private boolean mWasAway = false;
+
+    private void stopTouch() {
+        if (mTouch != null) mTouch.cancel();
+        mTouch = null;
+    }
+
+    // the moments that belong to this layout, so each one has its own life: these come up about half the time
+    private java.util.List<Integer> layoutMoments() {
+        if (mSettings.getBoolean(Settings.KEY_FREE_MODE)) return java.util.Collections.singletonList(LensView.IDLE_BOXES);
+        switch (mHomeStyle) {
+            case 1: return java.util.Arrays.asList(LensView.IDLE_TRAY, LensView.IDLE_RIPPLE);
+            case 2: return java.util.Arrays.asList(IDLE_HEADER_LINE, IDLE_DATE);
+            case 3: return java.util.Arrays.asList(IDLE_ROW_WAVE, IDLE_ROW_BREATH);
+            default: return java.util.Arrays.asList(LensView.IDLE_WAVE, LensView.IDLE_RIPPLE);
+        }
+    }
+
+    // back from an app: the layout's own piece settles into place. Short, and never in the way of a touch
+    private void playArrival() {
+        if (nickrout.lenslauncher.util.Motion.reduced(this)) return;
+        stopTouch();
+        if (mHomeStyle == 3) {
+            mTouch = HomeTouches.rowArrive(mFocusRow);
+        } else if (mHomeStyle == 2) {
+            mTouch = HomeTouches.lineArrive(mClockDivider);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        mWasAway = true;
+        stopTouch();
+    }
+    private final android.os.Handler mIdleHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private int mLastIdle = -1;
+    private final java.util.Random mIdleRandom = new java.util.Random();
+    private final Runnable mIdleTick = new Runnable() {
+        @Override
+        public void run() {
+            playIdleMoment();
+            mIdleHandler.postDelayed(this, 20_000L + mIdleRandom.nextInt(20_000)); // the next one in 20 to 40 seconds
+        }
+    };
+
+    // ---- Suggestions (util/Suggestions.kt): which app glows green right now
+    private final android.os.Handler mSuggestHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable mSuggestTick = new Runnable() {
+        @Override
+        public void run() {
+            refreshSuggestion();
+            mSuggestHandler.postDelayed(this, 5 * 60_000L);
+        }
+    };
+
+    // Your routine > Show me the glow: this app glows for a few seconds, whatever the time
+    public static final String EXTRA_SHOW_GLOW = "show_glow";
+    private long mGlowDemoUntil = 0L;
+    private boolean mResumed = false;
+    private final Runnable mNewVersion = new Runnable() { // the dot on Melancholy's own icon
+        @Override
+        public void run() {
+            if (mLensView != null) mLensView.invalidate();
+        }
+    };
+
+    private void showAskedGlow(Intent intent) {
+        String pkg = intent == null ? null : intent.getStringExtra(EXTRA_SHOW_GLOW);
+        if (pkg == null) return;
+        intent.removeExtra(EXTRA_SHOW_GLOW);
+        mGlowDemoUntil = android.os.SystemClock.uptimeMillis() + 5000L;
+        mLensView.endSuggestion();
+        mLensView.showSuggestion(pkg, getString(R.string.why_time), null);
+        Toast.makeText(this, R.string.routine_show_note, Toast.LENGTH_LONG).show();
+        mSuggestHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                refreshSuggestion(); // back to what it really suggests, if anything
+            }
+        }, 5050L);
+    }
+
+    private void refreshSuggestion() {
+        if (mApps == null || mLensView == null || android.os.SystemClock.uptimeMillis() < mGlowDemoUntil) return;
+        java.util.Set<String> onHome = new java.util.HashSet<>();
+        for (App a : mApps) onHome.add(a.getPackageName().toString());
+        nickrout.lenslauncher.util.Suggestions.refresh(this, onHome, new kotlin.jvm.functions.Function1<String, kotlin.Unit>() {
+            @Override
+            public kotlin.Unit invoke(String pkg) {
+                if (mLensView != null && android.os.SystemClock.uptimeMillis() >= mGlowDemoUntil) {
+                    // only while home is what you are looking at: a ring nobody saw would be wasted
+                    final nickrout.lenslauncher.util.Habits.Pick shown = nickrout.lenslauncher.util.Suggestions.showing();
+                    if (pkg != null && shown != null && pkg.equals(shown.getPkg()) && mResumed && !previewing() && !mLensView.isBusy()) {
+                        mLensView.showSuggestion(pkg, nickrout.lenslauncher.util.Suggestions.currentWhy(HomeActivity.this), new Runnable() {
+                            @Override
+                            public void run() {
+                                nickrout.lenslauncher.util.Suggestions.shown(HomeActivity.this, shown);
+                            }
+                        });
+                    }
+                    mLensView.setCooling(mSettings.getBoolean(Settings.KEY_COOL_DOWN)
+                            ? nickrout.lenslauncher.util.Suggestions.coolingPackages() : null);
+                }
+                return kotlin.Unit.INSTANCE;
+            }
+        });
+    }
+
+    // the charger, the same way: the app you usually open once it is in (an alarm clock at night, say)
+    private final android.content.BroadcastReceiver mCharger = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, Intent intent) {
+            nickrout.lenslauncher.util.Suggestions.noteCharger(HomeActivity.this);
+            mSuggestHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    refreshSuggestion();
+                }
+            }, 1500);
+        }
+    };
+
+    private void listenForCharger() {
+        androidx.core.content.ContextCompat.registerReceiver(this, mCharger, new android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED); // only the system sends it
+    }
+
+    // headphones on: note it, so the app you usually open next can glow (Suggestions)
+    private Object mAudioCallback;
+    private boolean mAudioPrimed = false;
+
+    private void listenForHeadphones() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        if (am == null) return;
+        android.media.AudioDeviceCallback cb = new android.media.AudioDeviceCallback() {
+            @Override
+            public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] added) {
+                if (!mAudioPrimed) { // the first call lists what was already connected: not a new plug
+                    mAudioPrimed = true;
+                    return;
+                }
+                for (android.media.AudioDeviceInfo d : added) {
+                    if (!d.isSink()) continue;
+                    int t = d.getType();
+                    boolean phones = t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                            || t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
+                            || t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                            || (Build.VERSION.SDK_INT >= 26 && t == android.media.AudioDeviceInfo.TYPE_USB_HEADSET)
+                            || (Build.VERSION.SDK_INT >= 31 && t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET);
+                    if (phones) {
+                        nickrout.lenslauncher.util.Suggestions.notePlug(HomeActivity.this);
+                        mSuggestHandler.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                refreshSuggestion();
+                            }
+                        }, 1500);
+                        return;
+                    }
+                }
+            }
+        };
+        am.registerAudioDeviceCallback(cb, new android.os.Handler(android.os.Looper.getMainLooper()));
+        mAudioCallback = cb;
+    }
+
+    private void noteInteraction() {
+        mIdleHandler.removeCallbacks(mIdleTick);
+        stopTouch();
+        if (mLensView != null) mLensView.stopIdle();
+        startIdleClock();
+    }
+
+    private void startIdleClock() {
+        mIdleHandler.removeCallbacks(mIdleTick);
+        if (hasWindowFocus()) mIdleHandler.postDelayed(mIdleTick, 8_000L); // the first one after 8 seconds untouched
+    }
+
+    private boolean idleAllowed() {
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null && (pm.isPowerSaveMode() || !pm.isInteractive())) return false;
+        if (nickrout.lenslauncher.util.Motion.reduced(this)) return false;
+        float scale = android.provider.Settings.Global.getFloat(getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        return scale > 0f && hasWindowFocus();
+    }
+
+    // for testing over a cable only, so each moment can be looked at without waiting for chance:
+    // adb shell setprop log.tag.MelancholyMoment VERBOSE, then start home with --ei moment <kind>
+    private int mAskedMoment = 0;
+
+    private void playAskedMoment(android.content.Intent intent) {
+        if (intent == null || !intent.hasExtra("moment") || !android.util.Log.isLoggable("MelancholyMoment", android.util.Log.VERBOSE)) return;
+        mAskedMoment = intent.getIntExtra("moment", 0);
+        mIdleHandler.removeCallbacks(mIdleTick);
+        mIdleHandler.postDelayed(mIdleTick, 1_500L);
+    }
+
+    private void playIdleMoment() {
+        if (!idleAllowed() || mLensView == null) return;
+        if (mLensView.isAdjusting() || mLensView.isFolderOpen()) return; // something else has the screen
+        java.util.List<Integer> kinds = new java.util.ArrayList<>();
+        if (mPad != null && mPad.canHint()) kinds.add(IDLE_LINE);
+        if (mJoystick != null && mJoystick.canRipple()) kinds.add(IDLE_JOY);
+        if (mClockTime != null && mClockTime.isShown()) kinds.add(IDLE_CLOCK);
+        int grid = mLensView.idleKinds();
+        for (int k = 1; k < 31; k++) if ((grid & (1 << k)) != 0) kinds.add(k);
+        if (mFocusRow.isShown() && mFocusRow.getChildCount() > 0) {
+            kinds.add(IDLE_ROW_WAVE);
+            kinds.add(IDLE_ROW_BREATH);
+        }
+        if (mClockDivider.isShown()) kinds.add(IDLE_HEADER_LINE);
+        if (mClockDate.isShown()) kinds.add(IDLE_DATE);
+        if (kinds.size() > 1) kinds.remove((Integer) mLastIdle); // never the same one twice in a row
+        if (kinds.isEmpty()) return;
+        if (mIdleRandom.nextBoolean()) {
+            java.util.List<Integer> own = new java.util.ArrayList<>(kinds);
+            own.retainAll(layoutMoments());
+            if (!own.isEmpty()) kinds = own;
+        }
+        int kind = mAskedMoment > 0 ? mAskedMoment : kinds.get(mIdleRandom.nextInt(kinds.size()));
+        mAskedMoment = 0;
+        mLastIdle = kind;
+        if (kind == IDLE_LINE) {
+            mPad.playHint(0);
+        } else if (kind == IDLE_JOY) {
+            mJoystick.playRipple();
+        } else if (kind == IDLE_ROW_WAVE) {
+            mTouch = HomeTouches.rowWave(mFocusRow);
+        } else if (kind == IDLE_ROW_BREATH) {
+            mTouch = HomeTouches.rowBreath(mFocusRow);
+        } else if (kind == IDLE_HEADER_LINE) {
+            mTouch = HomeTouches.lineLight(mClockDivider, (mClockTime.getCurrentTextColor() & 0x00FFFFFF) | 0x2E000000,
+                    androidx.core.content.ContextCompat.getColor(this, R.color.brandAccent));
+        } else if (kind == IDLE_DATE) {
+            mTouch = HomeTouches.glint(mClockDate, androidx.core.content.ContextCompat.getColor(this, R.color.brandAccent));
+        } else if (kind == IDLE_CLOCK) {
+            // the clock breathes: a little brighter and a touch bigger, then back
+            mClockTime.animate().cancel();
+            mClockTime.setPivotX(mClockTime.getWidth() / 2f);
+            mClockTime.setPivotY(mClockTime.getHeight() / 2f);
+            mClockTime.animate().scaleX(1.04f).scaleY(1.04f).alpha(0.78f).setDuration(700)
+                    .setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator())
+                    .withEndAction(new Runnable() {
+                        @Override
+                        public void run() {
+                            mClockTime.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(900).start();
+                        }
+                    }).start();
+        } else {
+            mLensView.playIdle(kind);
+        }
+    }
+
     // ---- Adjust on home: a pill at the top (what is changing, Reset, Done); the bottom controls step aside
 
     // an open box (free mode) takes every touch, so a tap outside it only closes it and never reaches the clock or the bar
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        noteInteraction();
         if (mLensView != null && mLensView.isFolderOpen()) {
             android.view.MotionEvent copy = android.view.MotionEvent.obtain(ev);
             int[] at = new int[2];
@@ -988,6 +1547,336 @@ public class HomeActivity extends BaseActivity implements Observer {
     }
 
     public static final String EXTRA_ADJUST = "adjust_magnifier";
+
+    // ---- Try a photo as wallpaper (Settings): your home standing still, with the photo behind it. Like the magnifier's
+    // adjust screen, only one thing moves: here the photo (drag, pinch, double tap to put it back). Nothing else reacts to
+    // a touch. A bar above the clock: Cancel, Other photo, Set. Home screen only, the lock screen is never touched, and
+    // nothing changes until Set.
+    public static final String EXTRA_WALLPAPER_PREVIEW = "wallpaper_preview";
+    private static final String STATE_PHOTO_PLACE = "photo_place";
+    private android.graphics.Bitmap mPreviewWall; // the photo, upright, large enough to cover the screen
+    private PhotoPlace mPhotoPlace;
+    private PhotoTouch mPhotoTouch;
+    private TextView mPhotoHint;
+    private float[] mPhotoPlaceWas; // zoom, x, y from before home was rebuilt
+    private android.net.Uri mPreviewUri;
+    private boolean mPreviewLight = false;
+    private android.widget.LinearLayout mPreviewBar;
+    private TextView mPreviewOther;
+    private TextView mPreviewSet;
+    private final androidx.activity.result.ActivityResultLauncher<androidx.activity.result.PickVisualMediaRequest> mOtherPhoto =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+                    new androidx.activity.result.ActivityResultCallback<android.net.Uri>() {
+                        @Override
+                        public void onActivityResult(android.net.Uri uri) {
+                            if (uri != null) startWallpaperPreview(uri); // none picked: the one already there stays
+                        }
+                    });
+
+    private boolean previewing() {
+        return mPreviewWall != null;
+    }
+
+    private void startWallpaperPreview(final android.net.Uri uri) {
+        final android.net.Uri before = previewing() ? mPreviewUri : null;
+        if (mLensView.isAdjusting()) exitAdjust(false); // one of the two at a time
+        mPreviewUri = uri;
+        showPreviewBar(R.string.wallpaper_preview_loading, false); // at once: a big photo takes a moment to open
+        final android.graphics.Point screen = new android.graphics.Point();
+        getWindowManager().getDefaultDisplay().getRealSize(screen);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                android.graphics.Bitmap bm;
+                try {
+                    bm = openPhoto(uri, screen.x, screen.y);
+                } catch (Throwable e) { // includes running out of memory on a huge photo
+                    e.printStackTrace();
+                    bm = null;
+                }
+                final android.graphics.Bitmap photo = bm;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isDestroyed() || !uri.equals(mPreviewUri)) return; // cancelled, or another photo since
+                        if (photo == null) {
+                            Toast.makeText(HomeActivity.this, R.string.wallpaper_preview_failed, Toast.LENGTH_SHORT).show();
+                            if (before != null && previewing()) { // the photo already there stays, where it was put
+                                mPreviewUri = before;
+                                showPreviewBar(R.string.wallpaper_preview_other, true);
+                            } else {
+                                endWallpaperPreview();
+                            }
+                            return;
+                        }
+                        showWallpaperPreview(photo);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private static final long MAX_PHOTO_PIXELS = 24_000_000L; // about 96 MB in memory
+
+    // the photo upright, no larger than it takes to cover the screen. Null if it cannot be read.
+    private android.graphics.Bitmap openPhoto(android.net.Uri uri, int w, int h) throws java.io.IOException {
+        android.content.ContentResolver cr = getContentResolver();
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        try (java.io.InputStream in = cr.openInputStream(uri)) { android.graphics.BitmapFactory.decodeStream(in, null, o); }
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        // whichever way up it is stored: it must still cover the screen after shrinking
+        int need = Math.max(w, h), sample = 1;
+        while (Math.min(o.outWidth, o.outHeight) / (sample * 2) >= need
+                || (long) (o.outWidth / sample) * (o.outHeight / sample) > MAX_PHOTO_PIXELS) sample *= 2;
+        o = new android.graphics.BitmapFactory.Options();
+        o.inSampleSize = sample;
+        android.graphics.Bitmap bm;
+        try (java.io.InputStream in = cr.openInputStream(uri)) { bm = android.graphics.BitmapFactory.decodeStream(in, null, o); }
+        return bm == null ? null : rotateByExif(cr, uri, bm);
+    }
+
+    // photos from the camera are often stored sideways with a note saying so: turn them upright
+    private android.graphics.Bitmap rotateByExif(android.content.ContentResolver cr, android.net.Uri uri, android.graphics.Bitmap bm) {
+        try (java.io.InputStream in = cr.openInputStream(uri)) {
+            if (in == null) return bm;
+            int o = new androidx.exifinterface.media.ExifInterface(in).getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, 1);
+            int deg = o == 6 ? 90 : o == 3 ? 180 : o == 8 ? 270 : 0;
+            if (deg == 0) return bm;
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.postRotate(deg);
+            return android.graphics.Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
+        } catch (Exception e) {
+            return bm;
+        }
+    }
+
+    private void showWallpaperPreview(android.graphics.Bitmap photo) {
+        mPreviewWall = photo;
+        mPhotoPlace = new PhotoPlace(photo.getWidth(), photo.getHeight());
+        if (mPhotoPlaceWas != null) {
+            View root = getWindow().getDecorView();
+            if (root.getWidth() > 0) mPhotoPlace.put(mPhotoPlaceWas[0], mPhotoPlaceWas[1], mPhotoPlaceWas[2], root.getWidth(), root.getHeight());
+            mPhotoPlaceWas = null;
+        }
+        mPhotoTouch.setPlace(mPhotoPlace);
+        mLensView.setPreviewingWallpaper(true);
+        mLightWallpaper = null;
+        inkFromPhoto();
+        applyInk();
+        showPreviewBar(R.string.wallpaper_preview_other, true);
+        mPhotoHint.setVisibility(View.VISIBLE);
+    }
+
+    // light or dark letters, by the part of the photo that is on screen
+    private void inkFromPhoto() {
+        View root = getWindow().getDecorView();
+        int w = Math.max(1, root.getWidth() / 12), h = Math.max(1, root.getHeight() / 12);
+        android.graphics.Bitmap small = PhotoDrawable.cut(mPreviewWall, mPhotoPlace, w, h);
+        mPreviewLight = nickrout.lenslauncher.util.Ink.isLightPhoto(small);
+        small.recycle();
+    }
+
+    /** The bar in the free strip between the status bar and the clock, so nothing of home is covered. */
+    private void showPreviewBar(int label, boolean ready) {
+        float d = getResources().getDisplayMetrics().density;
+        if (mPreviewBar == null) {
+            android.view.ViewGroup home = (android.view.ViewGroup) mLensView.getParent();
+            mPhotoTouch = new PhotoTouch(this, new Runnable() {
+                @Override
+                public void run() {
+                    getWindow().getDecorView().invalidate();
+                    if (mPhotoHint.getAlpha() == 1f) mPhotoHint.animate().alpha(0f).setDuration(250).start(); // understood
+                }
+            }, new Runnable() {
+                @Override
+                public void run() {
+                    if (!previewing()) return;
+                    inkFromPhoto();
+                    applyInk();
+                }
+            });
+            mPhotoTouch.setContentDescription(getString(R.string.wallpaper_preview_hint));
+            mPhotoTouch.setElevation(30 * d); // over everything on home, under the bar
+            home.addView(mPhotoTouch, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
+            mPhotoHint = new TextView(this);
+            mPhotoHint.setText(R.string.wallpaper_preview_hint);
+            mPhotoHint.setTextColor(0xFFF5F5F7);
+            mPhotoHint.setTextSize(13);
+            mPhotoHint.setGravity(android.view.Gravity.CENTER);
+            mPhotoHint.setPadding((int) (16 * d), (int) (9 * d), (int) (16 * d), (int) (9 * d));
+            mPhotoHint.setBackground(pill(0xE61E1E21, 19 * d));
+            mPhotoHint.setElevation(31 * d);
+            mPhotoHint.setVisibility(View.INVISIBLE);
+            mPhotoHint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); // the photo itself says it
+            android.widget.FrameLayout.LayoutParams hp = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                    android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+            hp.setMargins((int) (20 * d), 0, (int) (20 * d), (int) (28 * d) + navigationBarHeight());
+            home.addView(mPhotoHint, hp);
+
+            mPreviewBar = new android.widget.LinearLayout(this);
+            mPreviewBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            mPreviewBar.setBackground(pill(0xE61E1E21, 19 * d));
+            mPreviewBar.setElevation(31 * d);
+            mPreviewBar.setPadding((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
+            mPreviewBar.addView(previewButton(R.string.wallpaper_preview_cancel, false, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    cancelWallpaperPreview();
+                }
+            }), new android.widget.LinearLayout.LayoutParams(-2, -1));
+            mPreviewOther = previewButton(R.string.wallpaper_preview_other, false, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    mOtherPhoto.launch(new androidx.activity.result.PickVisualMediaRequest.Builder()
+                            .setMediaType(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                            .build());
+                }
+            });
+            mPreviewOther.setMaxLines(1);
+            mPreviewOther.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            mPreviewBar.addView(mPreviewOther, new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
+            mPreviewSet = previewButton(R.string.wallpaper_preview_set, true, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    applyWallpaper();
+                }
+            });
+            mPreviewBar.addView(mPreviewSet, new android.widget.LinearLayout.LayoutParams(-2, -1));
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, (int) (38 * d), android.view.Gravity.TOP);
+            int res = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            int top = res > 0 ? getResources().getDimensionPixelSize(res) : 0;
+            lp.setMargins((int) (20 * d), top + (int) (2 * d), (int) (20 * d), 0);
+            home.addView(mPreviewBar, lp);
+        }
+        mPreviewOther.setText(label);
+        mPreviewOther.setEnabled(ready);
+        mPreviewSet.setEnabled(ready);
+        mPreviewSet.setAlpha(ready ? 1f : 0.4f);
+        mPreviewBar.getChildAt(0).setAlpha(mApplyingWallpaper ? 0.4f : 1f); // Cancel
+    }
+
+    private int navigationBarHeight() {
+        androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+        return insets == null ? 0 : insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom;
+    }
+
+    private static android.graphics.drawable.GradientDrawable pill(int colour, float radius) {
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(radius);
+        bg.setColor(colour);
+        return bg;
+    }
+
+    private TextView previewButton(int text, boolean primary, View.OnClickListener click) {
+        float d = getResources().getDisplayMetrics().density;
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setTextSize(13);
+        b.setPadding((int) (16 * d), 0, (int) (16 * d), 0);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(16 * d);
+        if (primary) {
+            bg.setColor(0xFFF5F5F7);
+            b.setTextColor(0xFF1E1E21);
+        } else {
+            bg.setColor(0x00000000);
+            b.setTextColor(0xFFF5F5F7);
+        }
+        b.setBackground(bg);
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    private boolean mApplyingWallpaper = false;
+
+    private void applyWallpaper() {
+        if (mPreviewWall == null || mApplyingWallpaper) return; // a second tap while it is being set does nothing
+        View root = getWindow().getDecorView();
+        final android.graphics.Bitmap photo;
+        try {
+            photo = PhotoDrawable.cut(mPreviewWall, mPhotoPlace, root.getWidth(), root.getHeight()); // exactly what is on screen
+        } catch (OutOfMemoryError e) {
+            Toast.makeText(this, R.string.wallpaper_preview_not_set, Toast.LENGTH_LONG).show();
+            return;
+        }
+        mApplyingWallpaper = true;
+        mPhotoTouch.setPlace(null); // and it stays as it was when Set was pressed
+        showPreviewBar(R.string.wallpaper_preview_setting, false);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                boolean ok;
+                try {
+                    android.app.WallpaperManager wm = android.app.WallpaperManager.getInstance(HomeActivity.this);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        wm.setBitmap(photo, null, true, android.app.WallpaperManager.FLAG_SYSTEM); // home only
+                    } else {
+                        wm.setBitmap(photo);
+                    }
+                    ok = true;
+                    // saved here, not after the wait below: a new wallpaper can make Android rebuild home at once
+                    mSettings.save(Settings.KEY_BACKGROUND, "Wallpaper"); // home shows it
+                } catch (Throwable e) {
+                    e.printStackTrace();
+                    ok = false;
+                }
+                final boolean done = ok;
+                // the preview stays a moment longer, so the old wallpaper never flashes before the new one is in place
+                mLensView.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        mApplyingWallpaper = false;
+                        if (isDestroyed()) return;
+                        boolean lightPage = getResources().getBoolean(R.bool.panelLightBars);
+                        Toast.makeText(HomeActivity.this, !done ? R.string.wallpaper_preview_not_set
+                                : lightPage ? R.string.wallpaper_preview_done_light : R.string.wallpaper_preview_done, Toast.LENGTH_LONG).show();
+                        if (done) {
+                            endWallpaperPreview();
+                        } else if (previewing()) {
+                            mPhotoTouch.setPlace(mPhotoPlace);
+                            showPreviewBar(R.string.wallpaper_preview_other, true); // try again or cancel
+                        }
+                    }
+                }, done ? 500 : 0);
+            }
+        }).start();
+    }
+
+    private void cancelWallpaperPreview() {
+        if (mApplyingWallpaper) return; // already on its way to the system: too late to take back
+        endWallpaperPreview();
+        startActivity(new Intent(this, SettingsActivity.class)); // back to where it was started
+    }
+
+    private void endWallpaperPreview() {
+        if (mPreviewBar != null) {
+            android.view.ViewGroup home = (android.view.ViewGroup) mPreviewBar.getParent();
+            home.removeView(mPreviewBar);
+            home.removeView(mPhotoTouch);
+            home.removeView(mPhotoHint);
+            mPreviewBar = null;
+        }
+        mPreviewUri = null;
+        mPreviewWall = null;
+        mPhotoPlace = null;
+        mLensView.setPreviewingWallpaper(false);
+        mLightWallpaper = null;
+        mWallpaperIsLight = null;
+        applyInk();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (mPreviewUri != null && !mApplyingWallpaper) { // home rebuilt (turned, theme, language)
+            out.putParcelable(EXTRA_WALLPAPER_PREVIEW, mPreviewUri);
+            if (mPhotoPlace != null) out.putFloatArray(STATE_PHOTO_PLACE, new float[]{mPhotoPlace.getZoom(), mPhotoPlace.getCx(), mPhotoPlace.getCy()});
+        }
+    }
+
     private android.widget.LinearLayout mAdjustPill;
     private TextView mAdjustLabel;
     private float mAdjustStartSize;
@@ -997,6 +1886,16 @@ public class HomeActivity extends BaseActivity implements Observer {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        playAskedMoment(intent);
+        showAskedGlow(intent);
+        if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME) && mPreviewBar != null && !mApplyingWallpaper) {
+            endWallpaperPreview(); // the home button: back to normal home, nothing set
+        }
+        if (intent != null && intent.getParcelableExtra(EXTRA_WALLPAPER_PREVIEW) != null) {
+            final android.net.Uri uri = intent.getParcelableExtra(EXTRA_WALLPAPER_PREVIEW);
+            intent.removeExtra(EXTRA_WALLPAPER_PREVIEW);
+            startWallpaperPreview(uri);
+        }
         if (intent != null && intent.getBooleanExtra(EXTRA_ADJUST, false)) {
             intent.removeExtra(EXTRA_ADJUST);
             mLensView.post(new Runnable() {
@@ -1116,7 +2015,11 @@ public class HomeActivity extends BaseActivity implements Observer {
     @Override
     protected void onPause() {
         super.onPause();
+        mResumed = false;
+        nickrout.lenslauncher.util.Updates.unlisten(mNewVersion);
+        mLensView.endSuggestion(); // seen or not, it does not wait on a home nobody looks at
         exitAdjust(false); // leaving home while adjusting keeps what was set
+        mSuggestHandler.removeCallbacks(mSuggestTick);
         if (mBatteryRegistered) {
             unregisterReceiver(mBatteryReceiver);
             mBatteryRegistered = false;
@@ -1130,15 +2033,34 @@ public class HomeActivity extends BaseActivity implements Observer {
         if (!hasFocus && !mLensView.isAdjusting()) {
             mLensView.resetLens();
         }
+        if (hasFocus) {
+            startIdleClock(); // idle moments count from here
+        } else {
+            mIdleHandler.removeCallbacks(mIdleTick);
+            stopTouch();
+            mLensView.stopIdle();
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        mResumed = true;
         setupTransparentSystemBarsForLollipop();
         applyInk();
         mLensView.setReducedMotion(nickrout.lenslauncher.util.Motion.reduced(this));
         mLensView.refreshFavourites(); // added or removed in the app list
+        nickrout.lenslauncher.util.Updates.refresh(this);
+        nickrout.lenslauncher.util.Updates.listen(mNewVersion);
+        nickrout.lenslauncher.util.Updates.check(this); // at most once a day
+        showAskedGlow(getIntent()); // home was not running yet
+        mSuggestHandler.removeCallbacks(mSuggestTick);
+        mSuggestHandler.post(mSuggestTick); // suggestions: now, then every 5 minutes while home is open
+        if (getIntent() != null && getIntent().getParcelableExtra(EXTRA_WALLPAPER_PREVIEW) != null) {
+            android.net.Uri uri = getIntent().getParcelableExtra(EXTRA_WALLPAPER_PREVIEW); // home was not running yet
+            getIntent().removeExtra(EXTRA_WALLPAPER_PREVIEW);
+            startWallpaperPreview(uri);
+        }
         if (mSettings.getInt(KEY_PAD_USES, 0) < 3 && mPad.getVisibility() == View.VISIBLE
                 && !nickrout.lenslauncher.util.Motion.reduced(this)) {
             mPad.playHint(); // first-use hint: a soft light runs along the pad line
@@ -1162,6 +2084,10 @@ public class HomeActivity extends BaseActivity implements Observer {
         applyClockSetting();
         if (mApps == null || mApps.isEmpty()) {
             ((LensLauncherApplication) getApplication()).reloadIfEmpty();
+        }
+        if (mWasAway) {
+            mWasAway = false;
+            playArrival();
         }
         nickrout.lenslauncher.util.FocusHours.clearPasses(); // back home: "open anyway" passes end
         applyFocus();
@@ -1295,6 +2221,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         mAppIcons = new ArrayList<>(appIcons);
         removeHiddenApps();
         mLensView.setApps(mApps, mAppIcons);
+        refreshSuggestion();
         if (mHomeStyle == 3) {
             fillFocusRow();
         }
@@ -1315,13 +2242,13 @@ public class HomeActivity extends BaseActivity implements Observer {
     }
 
     @Override
-    public void onBackPressed() {
-        // Do Nothing
-    }
-
-    @Override
     protected void onDestroy() {
         nickrout.lenslauncher.util.NotificationDots.removeListener(mDotsChanged);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && mAudioCallback != null) {
+            ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).unregisterAudioDeviceCallback((android.media.AudioDeviceCallback) mAudioCallback);
+        }
+        mSuggestHandler.removeCallbacksAndMessages(null);
+        mIdleHandler.removeCallbacksAndMessages(null);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && mWallpaperListener != null) {
             android.app.WallpaperManager.getInstance(this).removeOnColorsChangedListener(
                     (android.app.WallpaperManager.OnColorsChangedListener) mWallpaperListener);
@@ -1330,6 +2257,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         VisibilityChangedObservable.getInstance().deleteObserver(this);
         BackgroundChangedObservable.getInstance().deleteObserver(this);
         NightModeObservable.getInstance().deleteObserver(this);
+        unregisterReceiver(mCharger);
         super.onDestroy();
     }
 

@@ -1,0 +1,120 @@
+get rid of the time on top	setting_show_clock
+i already see hour in status bar, dont need big one	setting_show_clock
+change how the main screen looks	setting_home_style|setting_icon_style|setting_background
+tray or classic design	setting_home_style
+i want the huge time on left side	setting_home_style
+make the row icons bigger	setting_focus_row_size
+how many icons in the line above bar	setting_focus_row_count
+put 6 in row	setting_focus_row_count
+row shows wrong apps	setting_focus_row_apps|setting_focus_row_pick
+select which ones go in the row myself	setting_focus_row_pick|setting_focus_row_apps
+black and white icons	setting_icon_style|setting_icon_pack
+colorful logos are distracting	setting_icon_style
+bottom apps not centered	setting_last_row
+align leftover icons to middle	setting_last_row
+show battery percent below day	setting_clock_subtitle
+when will my alarm ring, show it	setting_clock_subtitle
+temprature	setting_weather
+will it rain today, can home tell me	setting_weather
+see time of my family in london	setting_second_zone|setting_clock_subtitle
+another country clock	setting_second_zone|setting_clock_subtitle
+i wanna put icons wherever i like	setting_free_mode|setting_free_arrange
+make folders	setting_free_mode|setting_free_arrange
+drag apps around	setting_free_arrange|setting_free_mode
+alphabet on the grid	setting_tray_letters
+hide the a b c markers	setting_tray_letters
+ABC too tiny	setting_letter_size
+alphabet font look	setting_letter_style
+make the a-z yellow	setting_letter_color
+move the initial below icon	setting_letter_place
+circles around apps what are they, turn off	setting_usage_rings|setting_fav_mark
+highlight my most used	setting_usage_rings|setting_suggestions
+ring should follow real phone usage not only from here	setting_halo_source
+rings count wrong	setting_halo_source|setting_usage_rings|setting_clear_usage
+dotted circle instead of glowing one	setting_halo_style|setting_fav_mark
+yellow circle on loved apps remove	setting_fav_mark
+how favorits are shown	setting_fav_mark
+little point under freshly downloaded app	setting_show_new_app_tag
+dont mark just installed ones	setting_show_new_app_tag|setting_new_apps
+green light on some app why	setting_suggestions|setting_suggestions_learned
+predict what app i will use next	setting_suggestions
+stop guessing my apps	setting_suggestions
+what does the phone know about my routine	setting_suggestions_learned
+make it forget my habits	setting_suggestions_learned|setting_clear_usage
+im addicted, dim app i keep opening	setting_cool_down|setting_focus
+apps getting faded after i use many times	setting_cool_down
+red badge for unread messages	setting_notification_dots
+how i know whatsapp has new msg	setting_notification_dots
+delete my history	setting_clear_usage
+start fresh the tracking	setting_clear_usage
+zoom bigger or smaller	setting_adjust_home|setting_fine_tune|setting_thumb_test
+icons are too small i cant see	setting_adjust_home|setting_fine_tune|setting_thumb_test
+i keep tapping the wrong app	setting_thumb_test|setting_adjust_home|setting_fine_tune|setting_magnet
+calibrate for my finger	setting_thumb_test
+bubble effect is too strong	setting_adjust_home|setting_fine_tune|setting_thumb_test
+animation slow when opening	setting_fine_tune
+exact numbers for the lens	setting_fine_tune
+name not showing when i slide	setting_show_name_app_hover
+remove the label above finger	setting_show_name_app_hover
+there is a round thing following my finger	setting_show_touch_selection
+phone buzzes every time i move, annoying	setting_vibrate_app_hover|setting_pad_haptics
+no shaking when app start	setting_vibrate_app_launch
+turn off all vibraton	setting_vibrate_app_hover|setting_vibrate_app_launch|setting_pad_haptics
+change orange to another one	setting_highlight_color|setting_letter_color
+apps open by mistake when i swipe fast	setting_flick_cancel
+how to abort without opening	setting_flick_cancel
+one bar or two things at bottom	setting_bottom_layout
+the circle button in corner i dont want	setting_joystick
+cant reach top of screen	setting_joystick|setting_left_handed
+thumb controller like game	setting_joystick
+knob design	setting_joystick_style
+make corner control invisible	setting_joystick_style|setting_joystick
+pointer moves too fast	setting_joystick_speed
+sensitivty of the stick	setting_joystick_speed
+cursor sticks to icons, stop it	setting_magnet|setting_magnet_strength
+auto snap to nearest	setting_magnet
+snapping too weak	setting_magnet_strength
+target lines when dragging look	setting_crosshair
+remove the plus sign pointer	setting_crosshair
+swipe down for notification not working	setting_gesture_pad
+disable the bottom handle	setting_gesture_pad|setting_joystick
+that line down there, can it have arrows	setting_pad_style
+vertical divider between the two controls	setting_split_line
+i use phone with my left	setting_left_handed
+swap sides	setting_left_handed
+tick feeling on swipe	setting_pad_haptics
+study mode	setting_focus
+block instagram while i am working	setting_focus|setting_focus_apps
+what time the blocking starts	setting_focus_from
+when it end	setting_focus_until
+schedule for no distraction	setting_focus_from|setting_focus_until|setting_focus
+choose which apps to block	setting_focus_apps
+i can bypass too easy, make harder	setting_focus_strength|setting_focus_code
+how long i can rest between study	setting_focus_break_len
+number of pauses allowed	setting_focus_breaks
+disapear distracting apps during work time	setting_focus_hide
+password	setting_focus_code
+change pin	setting_focus_code
+screentime summary	setting_today_card|setting_usage_rings
+how many hours i spent today	setting_today_card
+see my meetings when swipe right	setting_calendar_card
+month view	setting_calendar_card
+search bar is too high to reach	setting_search_bottom
+when i type and only one result just launch it	setting_auto_open
+newly downloaded should come first in list	setting_new_apps|setting_sort_apps
+last used apps on top of drawer	setting_recents
+use this as my main launcher	setting_home_launcher
+when press home button other app opens	setting_home_launcher
+download icon theme	setting_icon_pack
+dark mode	setting_night_mode|setting_light_page_note
+everything is white, hurts my eyes	setting_night_mode|setting_light_page_note|setting_background
+put my own picture behind	setting_try_wallpaper|setting_background
+preview photo before applying	setting_try_wallpaper
+why my wallpaper not showing	setting_light_page_note|setting_background|setting_night_mode
+moving to new phone, keep everything	setting_backup|setting_restore
+export	setting_backup
+load my old setup file	setting_restore
+arrange alphabetically reverse	setting_sort_apps
+most used app first pls	setting_sort_apps
+i dont want to see this app on front page	apps_hide
+secret app, remove from screen without uninstall	apps_hide

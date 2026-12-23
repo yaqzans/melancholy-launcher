@@ -137,6 +137,15 @@ class PollexAccessibilityService : AccessibilityService() {
                 it.startsWith(context.packageName) }
         }
 
+        /** Switches the service off in Android's settings. The only way back on is there. False when it is not running. */
+        @JvmStatic
+        fun turnOff(): Boolean {
+            val s = instance ?: return false
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+            s.disableSelf()
+            return true
+        }
+
         @JvmStatic
         fun lockScreen(): Boolean {
             val s = instance ?: return false
