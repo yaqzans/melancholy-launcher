@@ -47,6 +47,20 @@ section.feat.flip .text{order:2}
 .phones img{width:300px;height:auto;margin:0 -34px}
 .phones.one img{width:330px}
 .phones.three img{width:250px;margin:0 -40px}
+.new{padding:90px 0;border-top:1px solid var(--line)}
+.new .badge{display:inline-block;font-size:12.5px;letter-spacing:1.2px;color:#0f0e0e;background:#4ae27a;padding:5px 12px;border-radius:999px;font-weight:600}
+.new .top{display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:center}
+.new h2{font-weight:300;font-size:46px;line-height:1.1;margin:18px 0 16px;letter-spacing:-.4px}
+.new .text p{max-width:46ch}
+.new .ring{color:#4ae27a}
+.new .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:64px}
+.new .card{background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:26px 26px 0;overflow:hidden;display:flex;flex-direction:column}
+.new .card h3{font-weight:500;font-size:20px;margin:0 0 8px}
+.new .card p{color:var(--sub);font-size:15.5px;margin:0 0 6px}
+.new .card .peek{height:340px;overflow:hidden;margin:auto -10px 0;text-align:center}
+.new .card .peek img{width:300px;max-width:none;height:auto;margin-top:-8px}
+.new .small{color:var(--faint);font-size:14.5px;margin-top:30px;max-width:80ch}
+.new .small a{color:var(--sub)}
 .privacy{padding:90px 0;border-top:1px solid var(--line)}
 .privacy h2{font-weight:300;font-size:40px;margin:0 0 10px}
 .privacy p{color:var(--sub);max-width:70ch;font-size:17px}
@@ -61,12 +75,21 @@ td:last-child{color:var(--sub)}
 footer{color:var(--faint);font-size:14px;padding:34px 0 50px;border-top:1px solid var(--line)}
 footer a{color:var(--sub)}
 @media (max-width:860px){
-  .hero,section.feat{grid-template-columns:1fr;gap:36px}
+  .hero,section.feat,.new .top,.new .cards{grid-template-columns:1fr;gap:36px}
+  .new .cards{gap:18px;margin-top:40px}
+  .new h2{font-size:36px}
   section.feat.flip .text{order:0}
   .hero h1{font-size:46px}
   .phones img{width:220px;margin:0 -26px}
   .phones.three img{width:180px;margin:0 -30px}
   nav .links{display:none}
+  .hero>*,section.feat>*,.new .top>*,.new .card{min-width:0}
+}
+@media (max-width:480px){
+  .phones img{width:52vw;margin:0 -5.5vw}
+  .phones.one img{width:80vw}
+  .phones.three img{width:39vw;margin:0 -5.5vw}
+  .privacy td:first-child{width:auto;white-space:normal}
 }
 </style>
 </head>
@@ -74,7 +97,7 @@ footer a{color:var(--sub)}
 <div class="wrap">
   <nav>
     <a class="brand" href="#"><img src="icon.svg" alt="">Melancholy Launcher</a>
-    <div class="links"><a href="#features">Features</a><a href="#specs">Specs</a><a href="#privacy">Privacy</a><a href="https://github.com/yaqzans/melancholy-launcher">GitHub</a></div>
+    <div class="links"><a href="#new">What's new</a><a href="#features">Features</a><a href="#specs">Specs</a><a href="#privacy">Privacy</a><a href="https://github.com/yaqzans/melancholy-launcher">GitHub</a></div>
   </nav>
 
   <header class="hero">
@@ -83,7 +106,7 @@ footer a{color:var(--sub)}
       <p class="lead">Every app on one screen. Slide your thumb and the apps under it grow. Lift to open.</p>
       <a class="btn" href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk">Download for Android</a>
       <a class="btn ghost" href="https://github.com/yaqzans/melancholy-launcher">Source code</a>
-      <div class="meta">Version 3.2.3 · 5.5 MB · Android 5 or newer</div>
+      <div class="meta">Version 3.2.4 · 6 MB · Android 5 or newer</div>
       <div class="tags"><span>FREE</span><span>NO ADS</span><span>NO ACCOUNTS</span><span>NO TRACKING</span></div>
     </div>
     <div class="video">
@@ -91,6 +114,30 @@ footer a{color:var(--sub)}
       <button id="snd" type="button">Sound on</button>
     </div>
   </header>
+
+  <section class="new" id="new">
+    <div class="top">
+      <div class="text">
+        <span class="badge">NEW IN 3.2.4</span>
+        <h2>It learns your routine.</h2>
+        <p>You open Uber around 6 on certain days, WhatsApp at noon, the same app first thing every morning. When that time comes, a <span class="ring">green ring</span> shows up on the app for a few seconds, then goes. No notification, nothing to swipe away.</p>
+        <ul>
+          <li>Learns the time, the day of the week, and what you open after what</li>
+          <li>The apps you use all day do not take over</li>
+          <li>Checks its own guesses, and stops for the apps it gets wrong</li>
+          <li>Confirm, skip or teach it a habit, or leave apps out</li>
+        </ul>
+        <p style="margin-top:16px">All of it happens on your phone. It needs about two weeks to get to know you.</p>
+      </div>
+      <div class="phones"><img src="shots/suggestion.png" alt="Home screen with a green ring on the app usually opened around now"><img src="shots/routine.png" alt="Your routine: the habits it found, with a button to teach it one"></div>
+    </div>
+    <div class="cards">
+      <div class="card"><h3>Your photo, tried on first</h3><p>Your home screen stands still while you drag and pinch the photo behind it. Set it when it fits.</p><div class="peek"><img src="shots/wallpaper.png" alt="Trying a photo as wallpaper on the home screen"></div></div>
+      <div class="card"><h3>See it before you choose it</h3><p>Every look shows on a live picture of your own home screen. Nothing changes until you say so.</p><div class="peek"><img src="shots/previews.png" alt="Choosing a ring style with a live preview"></div></div>
+      <div class="card"><h3>Every permission, one page</h3><p>What it may use, what for, and buttons to allow or turn off all of it.</p><div class="peek"><img src="shots/permissions.png" alt="The permissions page"></div></div>
+    </div>
+    <p class="small">Also new: settings search in your own words, a focus row you fill yourself, new letter styles, small animations for every layout, and a quiet note when a new version is out. <a href="https://github.com/yaqzans/melancholy-launcher/releases/tag/v3.2.4">Read the full notes</a>.</p>
+  </section>
 
   <div id="features"></div>
 
@@ -179,14 +226,14 @@ footer a{color:var(--sub)}
   <section class="privacy" id="specs">
     <h2>Specs</h2>
     <table>
-      <tr><td>Version</td><td>3.2.3</td></tr>
-      <tr><td>Released</td><td>14 December 2026</td></tr>
-      <tr><td>Size</td><td>5.5 MB</td></tr>
+      <tr><td>Version</td><td>3.2.4</td></tr>
+      <tr><td>Released</td><td>23 December 2026</td></tr>
+      <tr><td>Size</td><td>6 MB</td></tr>
       <tr><td>Requires</td><td>Android 5.0 or newer</td></tr>
       <tr><td>Target</td><td>Android 16 (API 36)</td></tr>
       <tr><td>Architecture</td><td>Any (no native code)</td></tr>
       <tr><td>Language</td><td>English</td></tr>
-      <tr><td>Internet</td><td>Weather only (optional)</td></tr>
+      <tr><td>Internet</td><td>Weather (optional) and a daily check for new versions (can be switched off)</td></tr>
       <tr><td>Permissions</td><td>Usage access, notification access, accessibility, calendar, approximate location (all optional)</td></tr>
       <tr><td>Price</td><td>Free</td></tr>
       <tr><td>Licence</td><td>Apache 2.0</td></tr>
@@ -194,10 +241,10 @@ footer a{color:var(--sub)}
   </section>
 
   <section class="privacy" id="privacy">
-    <h2>Nothing leaves your phone.</h2>
-    <p>No accounts, no ads, no analytics. One exception: if you turn on the weather, your rough location (rounded to about 1 km) goes to Open-Meteo, a free weather service with no account. Every permission is optional and asked for only when you switch on the feature that needs it.</p>
+    <h2>Your day stays on your phone.</h2>
+    <p>No accounts, no ads, no analytics. What it learns about your routine never leaves the phone. The internet is used for two things: if you turn on the weather, your rough location (rounded to about 1 km) goes to Open-Meteo, a free weather service with no account; and once a day the app asks GitHub for the latest version number, which you can switch off. Every permission is optional and asked for only when you switch on the feature that needs it.</p>
     <table>
-      <tr><td>Usage access</td><td>Usage rings from your screen time, the Today card, and time limits</td></tr>
+      <tr><td>Usage access</td><td>Suggestions, usage rings from your screen time, the Today card, and time limits</td></tr>
       <tr><td>Notification access</td><td>Notification dots, and holding back focus apps' notifications until focus ends. Nothing is read aloud or stored</td></tr>
       <tr><td>Accessibility</td><td>Lets the line lock the phone and open notifications, and lets focus notice which app comes to the front. It reads nothing on screen</td></tr>
       <tr><td>Calendar</td><td>Your next event under the date, and the calendar card</td></tr>
