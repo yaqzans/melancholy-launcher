@@ -131,11 +131,36 @@ public class HomeActivity extends BaseActivity implements Observer {
                     mLensView.endSuggestion();
                 } else {
                     startIdleClock();
+                    if (mResumed) { // the ring went when the panel came
+                        mSuggestHandler.removeCallbacks(mSuggestTick);
+                        mSuggestHandler.post(mSuggestTick);
+                    }
                 }
                 return kotlin.Unit.INSTANCE;
             }
         });
-        if (savedInstanceState != null) mPanels.restorePendingWidget(savedInstanceState.getInt(STATE_PENDING_WIDGET, -1));
+        mPanels.setOnOver(new kotlin.jvm.functions.Function1<Boolean, kotlin.Unit>() {
+            @Override
+            public kotlin.Unit invoke(Boolean over) {
+                applyBarIcons();
+                return kotlin.Unit.INSTANCE;
+            }
+        });
+        mPanels.setOnChanged(new kotlin.jvm.functions.Function0<kotlin.Unit>() {
+            @Override
+            public kotlin.Unit invoke() {
+                mLensView.refreshFavourites();
+                mLensView.reloadFree();
+                applyClockSetting();
+                applyFocus();
+                nickrout.lenslauncher.util.Changes.look(HomeActivity.this);
+                return kotlin.Unit.INSTANCE;
+            }
+        });
+        if (savedInstanceState != null) {
+            mPanels.restorePendingWidget(savedInstanceState.getInt(STATE_PENDING_WIDGET, -1));
+            mPanels.restore(savedInstanceState);
+        }
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackProgressed(androidx.activity.BackEventCompat e) {
@@ -664,6 +689,10 @@ public class HomeActivity extends BaseActivity implements Observer {
 
             @Override
             public void onPullEnd(GesturePadView.Action action, float pulled, float speed) {
+                float d = getResources().getDisplayMetrics().density;
+                if (HomePanels.opens(pulled / d, speed / d) && mSettings.getBoolean(Settings.KEY_PAD_HAPTICS)) {
+                    mPad.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+                }
                 mPanels.release(sideOf(action), pulled, speed);
                 mSettings.save(KEY_PAD_USES, mSettings.getInt(KEY_PAD_USES, 0) + 1);
             }
@@ -1290,6 +1319,12 @@ public class HomeActivity extends BaseActivity implements Observer {
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{scrim, 0x00000000}));
         mScrimBottom.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, new int[]{scrim, 0x00000000}));
+        applyBarIcons();
+    }
+
+    // dark icons on light, light on dark: under the bars is home's wallpaper, or a panel in the panels' own colour
+    private void applyBarIcons() {
+        boolean light = mPanels != null && mPanels.isOver() ? getResources().getBoolean(R.bool.panelLightBars) : Boolean.TRUE.equals(mLightWallpaper);
         androidx.core.view.WindowInsetsControllerCompat bars =
                 androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(light);
@@ -1501,11 +1536,15 @@ public class HomeActivity extends BaseActivity implements Observer {
         if (mApps == null || mAppIcons == null) {
             return;
         }
+        java.util.Set<String> here = new java.util.HashSet<>(); // an app that is gone or hidden must not keep the row empty
+        for (App app : mApps) here.add(AppPersistent.generateIdentifier(app.getPackageName().toString(), app.getName().toString()));
         java.util.LinkedHashSet<String> wanted = new java.util.LinkedHashSet<>();
         if (mSettings.focusRowPicks()) wanted.addAll(mSettings.focusRowPicked()); // Settings > Focus row > Apps I pick
+        wanted.retainAll(here);
         if (wanted.isEmpty()) {
             wanted.addAll(PinStore.pinned(this)); // or (also until something is picked) favourites first, then recent apps
             wanted.addAll(nickrout.lenslauncher.util.UsageTracker.recentIdentifiers(8));
+            wanted.retainAll(here);
         }
         if (wanted.isEmpty()) {
             wanted.addAll(starters()); // a new phone: nothing opened, nothing marked yet
@@ -2287,6 +2326,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt(STATE_PENDING_WIDGET, mPanels.pendingWidget());
+        mPanels.save(out);
         if (mPreviewUri != null && !mApplyingWallpaper) { // home rebuilt (turned, theme, language)
             out.putParcelable(EXTRA_WALLPAPER_PREVIEW, mPreviewUri);
             if (mPhotoPlace != null) out.putFloatArray(STATE_PHOTO_PLACE, new float[]{mPhotoPlace.getZoom(), mPhotoPlace.getCx(), mPhotoPlace.getCy()});
@@ -2302,7 +2342,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME) && mPanels.isOpen()) mPanels.close(); // the home button
+        if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) mPanels.close(); // the home button
         playAskedMoment(intent);
         showAskedGlow(intent);
         if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME) && mPreviewBar != null && !mApplyingWallpaper) {
@@ -2691,6 +2731,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     public void update(Observable observable, Object data) {
         if (observable instanceof LoadedObservable || observable instanceof VisibilityChangedObservable) {
             assignApps(AppsSingleton.getInstance().getApps(), AppsSingleton.getInstance().getAppIcons());
+            mPanels.appsChanged();
         } else if (observable instanceof BackgroundChangedObservable) {
             setBackground();
         } else if (observable instanceof NightModeObservable) {

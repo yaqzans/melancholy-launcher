@@ -35,6 +35,8 @@ interface LeavePanel {
     fun now()
     /** Pulled down: it falls away from where it is. */
     fun down()
+    /** Something home shows was changed in the panel: a favourite, a group, a limit. */
+    fun changed() {}
 }
 
 /** A spring that takes over from the finger at the finger's own speed. Pure, so it is tested. */
@@ -80,6 +82,12 @@ class HomePanels(private val home: AppCompatActivity, private val content: ViewG
     val isOpen get() = showing
     /** Told when home is covered and when it is free again (idle moments and suggestions wait). */
     var onChange: ((Boolean) -> Unit)? = null
+    /** Told when a panel holds more than half of the screen, and when it no longer does: the bars' icons go with what is under them. */
+    var onOver: ((Boolean) -> Unit)? = null
+    var isOver = false
+        private set
+    /** Home has to catch up with something done in a panel. Coming back from one is no longer a return to home. */
+    var onChanged: (() -> Unit)? = null
 
     private fun panel(s: Side): HomePanel = when (s) {
         Side.APPS -> apps ?: AppListPanel(home, themed, leave).also { apps = it }
@@ -88,9 +96,11 @@ class HomePanels(private val home: AppCompatActivity, private val content: ViewG
 
     private val leave = object : LeavePanel {
         override fun now() = closeNow()
+        override fun changed() { onChanged?.invoke() }
         override fun down() {
             if (!showing) return
             stopClock()
+            apps?.pause()
             val v = panel(side).view
             val from = v.translationY
             android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
@@ -147,10 +157,11 @@ class HomePanels(private val home: AppCompatActivity, private val content: ViewG
         settle(true, 0f, search)
     }
 
-    fun close() { if (showing) settle(false, 0f) }
+    fun close() { comingBack = false; if (showing) settle(false, 0f) }
 
     /** An app opens from the panel: gone at once, behind the app's own opening. */
     fun closeNow() {
+        comingBack = false
         if (!showing) return
         stopClock()
         place(0f)
@@ -180,7 +191,10 @@ class HomePanels(private val home: AppCompatActivity, private val content: ViewG
         sheet.translationX = if (side == Side.APPS) w - px else px - w
         if ((was == 0f) != (sheet.translationX == 0f)) sheet.invalidate() // its edge line comes or goes
         recede((px / w).coerceIn(0f, 1f))
+        over(showing && px > w / 2)
     }
+
+    private fun over(yes: Boolean) { if (yes != isOver) { isOver = yes; onOver?.invoke(yes) } }
 
     private fun recede(p: Float) {
         behind.scaleX = 1f - 0.06f * p
@@ -189,6 +203,7 @@ class HomePanels(private val home: AppCompatActivity, private val content: ViewG
     }
 
     private fun settle(open: Boolean, speed: Float, search: Boolean = false) {
+        if (!open) apps?.pause() // on its way out: a single match must not open any more
         spring.to = if (open) width() else 0f
         spring.speed = speed
         behind.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -223,6 +238,7 @@ class HomePanels(private val home: AppCompatActivity, private val content: ViewG
 
     private fun end() {
         showing = false
+        over(false)
         whenOpen = null
         sheets[side.ordinal]?.visibility = View.INVISIBLE
         behind.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -245,13 +261,38 @@ class HomePanels(private val home: AppCompatActivity, private val content: ViewG
     // ---- home's life
 
     fun started() { if (showing && side == Side.WIDGETS) widgets?.opening() }
-    fun resumed() { if (showing) panel(side).opening() }
+    fun resumed() { if (showing) { panel(side).opening(); apps?.pause() } } // what was typed is still there: brought up to date, not acted on
     fun stopped() { widgets?.stop() }
+    /** An app came, went or was hidden while the list is out. */
+    fun appsChanged() { if (showing && side == Side.APPS) { apps?.opening(); apps?.pause() } }
     fun paused() { apps?.pause() }
     fun widgetsResult(request: Int, result: Int, data: android.content.Intent?) = (panel(Side.WIDGETS) as WidgetsPanel).onResult(request, result, data)
     fun permissionResult(request: Int) { widgets?.onPermission(request) }
     fun pendingWidget() = widgets?.pendingId ?: -1
     fun restorePendingWidget(id: Int) { if (id != -1) (panel(Side.WIDGETS) as WidgetsPanel).pendingId = id }
+
+    /** Home is made again (turned, dark or light, another text size): the open panel and what was typed come back with it. */
+    fun save(out: android.os.Bundle) {
+        if (!showing || spring.to == 0f && clock != null || side == Side.APPS && apps?.leaving == true) return
+        out.putInt(OPEN, side.ordinal)
+        if (side == Side.APPS) out.putString(TYPED, apps?.typed)
+    }
+
+    private var comingBack = false // until home is drawn; the Home button says no to it
+
+    fun restore(from: android.os.Bundle) {
+        val s = Side.entries.getOrNull(from.getInt(OPEN, -1)) ?: return
+        comingBack = true
+        androidx.core.view.OneShotPreDrawListener.add(content) { // laid out, not drawn yet
+            if (!comingBack || showing || home.isDestroyed) return@add
+            comingBack = false
+            begin(s)
+            if (s == Side.APPS) from.getString(TYPED)?.let { apps?.typed = it }
+            spring.to = width()
+            place(spring.to)
+            arrived()
+        }
+    }
 
     /** A panel's page: pushing it back the way it came closes it, following the finger. */
     @SuppressLint("ViewConstructor")
@@ -346,6 +387,9 @@ class HomePanels(private val home: AppCompatActivity, private val content: ViewG
          * Pulled [dp] out and let go at [speed] dp a second: does it open? A short quick pull does, as it always has; so
          * does a slow one past 36 dp. Moving back when you let go means you changed your mind.
          */
+        private const val OPEN = "panel_open"
+        private const val TYPED = "panel_typed"
+
         @JvmStatic
         fun opens(dp: Float, speed: Float): Boolean = when {
             speed < -90f -> false

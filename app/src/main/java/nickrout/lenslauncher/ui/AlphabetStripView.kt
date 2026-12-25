@@ -39,8 +39,13 @@ class AlphabetStripView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
-    private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = try {
+    private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    init { refreshColour() }
+
+    /** The list outlives a visit to Settings, where the accent colour can change. */
+    fun refreshColour() {
+        bubblePaint.color = try {
             Color.parseColor(nickrout.lenslauncher.util.Settings(context).getString(nickrout.lenslauncher.util.Settings.KEY_HIGHLIGHT_COLOR))
         } catch (e: Exception) { Color.rgb(224, 100, 58) }
     }
@@ -95,7 +100,7 @@ class AlphabetStripView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (event.x < width - columnWidth - 8f * d) return false // not on the letters: let the list have it
+                if (alpha == 0f || event.x < width - columnWidth - 8f * d) return false // not on the letters, or no room for them now: let the list have it
                 parent?.requestDisallowInterceptTouchEvent(true)
                 animateWave(1f)
                 track(event.y)

@@ -435,6 +435,9 @@ object Suggestions {
         if (!on) change(context) { places.clear(); placeNow = -1; moments.keys.removeAll { it.startsWith("p:") } }
     }
 
+    // "not when headphones connect" also means your own pair by its name, which is learned apart since 3.2.5
+    internal fun covers(skipped: Habits.Why, why: Habits.Why) = skipped == why || skipped == Habits.Why.HEADPHONES && why == Habits.Why.DEVICE
+
     // it happened just now: the app you usually open next, until you open it
     private fun connectedPick(on: Trigger, now: Long, installed: Set<String>, skip: Set<String>): Habits.Pick? {
         val times = on.times; val why = on.why
@@ -442,7 +445,7 @@ object Suggestions {
         if (now - plug > on.glow) return null
         val f = Habits.followers(opens, times, plug + 1, on.window).firstOrNull {
             it.first in installed && it.first !in skip && (opens[it.first]?.none { t -> t >= plug } ?: true) &&
-                skips.none { s -> s.why == why && s.pkg == it.first }
+                skips.none { s -> covers(s.why, why) && s.pkg == it.first }
         } ?: return null
         return Habits.Pick(f.first, 1.0 + f.second, why, "${f.first}@$why", about = on.about).takeIf { p -> rings.mayShow(p, now) }
     }
@@ -486,7 +489,7 @@ object Suggestions {
     private fun triggered(context: Context, installed: Set<String>, now: Long): List<Triggered> {
         val skip = excluded(context)
         val found = triggers(now).filter { it.why != Habits.Why.HEADPHONES && it.why != Habits.Why.CHARGING }.mapNotNull { t ->
-            val f = Habits.followers(opens, t.times, now, t.window).firstOrNull { c -> c.first in installed && c.first !in skip && skips.none { it.why == t.why && it.pkg == c.first } } ?: return@mapNotNull null
+            val f = Habits.followers(opens, t.times, now, t.window).firstOrNull { c -> c.first in installed && c.first !in skip && skips.none { covers(it.why, t.why) && it.pkg == c.first } } ?: return@mapNotNull null
             val past = t.times.count { it < now - t.window }
             Triggered(f.first, t.why, t.about, Math.round(f.second * past).toInt(), past)
         }

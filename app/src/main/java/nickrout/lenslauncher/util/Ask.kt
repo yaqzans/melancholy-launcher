@@ -28,6 +28,7 @@ object Ask {
     private val UNBLOCK = Regex("\\b(unblock|un block|unpause|allow)\\b")
     private val BLOCK = Regex("\\b(block|blocks|blocked|blocking|pause|paused|distracting|distracts? me|distraction)\\b")
     private val NOT = Regex("\\b(dont|don't|do not|stop|never|no longer)\\b")
+    private val NO_JUST_BEFORE = Regex("\\b(dont|don't|do not|stop|never|no longer)( (want to|wanna|need to|ever|please))? $") // "don't hide", not "i never use it, hide"
     private val STUDY = Regex("\\b(during|while|when|at|in|for)\\b.*\\b(study|studying|studies|work|working|class|classes|exams?|school|office)\\b")
     private val STOP = Regex("\\b(stop|no|dont|don't|not|shouldnt|shouldn't|cant|can't)\\b")
     private val AGAIN = Regex("\\b(show|bring|get|want|put)\\b(?=.*\\b(again|back)\\b)")
@@ -80,10 +81,11 @@ object Ask {
         val daily = DAILY.containsMatchIn(t)
         t = DAILY.replace(WEEKLY.replace(t, " "), " ")
         fun has(r: Regex) = r.containsMatchIn(t)
-        fun wishes(what: What, vararg said: Regex, way: Int = -1, sure: Boolean = false): List<Wish> {
+        fun negated(r: Regex) = r.find(t)?.let { NO_JUST_BEFORE.containsMatchIn(t.substring(0, it.range.first)) } == true
+        fun wishes(what: What, vararg said: Regex, way: Int = -1, sure: Boolean = false, alone: Boolean = false): List<Wish> {
             var rest = t
             for (r in said) rest = r.replace(rest, " ")
-            return find(rest, apps, sure).map { Wish(what, it, way = way) }
+            return find(rest, apps, sure, alone).map { Wish(what, it, way = way) }
         }
         val way = when { Regex("\\b(up|top|above)\\b").containsMatchIn(t) -> 0; Regex("\\b(between|middle|diagonal|corner)\\b").containsMatchIn(t) -> 1
             Regex("\\b(left|right|side|sideways)\\b").containsMatchIn(t) -> 2; else -> -1 }
@@ -92,6 +94,7 @@ object Ask {
             QUESTION.containsMatchIn(t) -> wishes(What.INFO, INFO)
             has(UNLIMIT) -> wishes(What.NO_LIMIT, UNLIMIT)
             (has(LIMIT) || has(TIMER)) && span == null && has(AWAY) -> wishes(What.NO_LIMIT, LIMIT, TIMER, AWAY)
+            negated(LIMIT) -> wishes(What.NO_LIMIT, LIMIT, NOT)
             has(LIMIT) -> wishes(What.LIMIT, LIMIT).flatMap { w ->
                 if (minutes >= 1) listOf(w.copy(minutes = minutes, weekly = weekly)) else listOf(30, 60).map { w.copy(minutes = it) }
             }
@@ -100,8 +103,11 @@ object Ask {
                 else if (has(PUTTING) || way >= 0 || has(FLICK) || has(ON_STICK)) wishes(What.FLICK, FLICK, STICK, PUTTING, way = way, sure = !has(PUTTING)).filter { has(PUTTING) || it.app!!.label.lowercase() != "settings" } else emptyList()
             has(UNHIDE) || has(AGAIN) -> wishes(What.SHOW, UNHIDE, AGAIN, BACK, HIDE)
             has(ICON) && (has(ERASE) || has(REMOVE)) -> wishes(What.HIDE, ICON, ERASE, REMOVE, NOT)
-            has(ERASE) && NOT.containsMatchIn(t.substringBefore(ERASE.find(t)!!.value)).not() -> wishes(What.UNINSTALL, ERASE, GONE)
-            has(HIDE) || has(ERASE) -> wishes(What.HIDE, HIDE, ERASE, REMOVE, NOT)
+            // "delete facebook messages" is about something inside it: only the app itself, with nothing else named
+            has(ERASE) && !negated(ERASE) -> wishes(What.UNINSTALL, ERASE, GONE, alone = true)
+            negated(HIDE) -> wishes(What.SHOW, HIDE, NOT)
+            has(HIDE) || has(ERASE) && has(REMOVE) -> wishes(What.HIDE, HIDE, ERASE, REMOVE, NOT)
+            has(ERASE) -> emptyList() // "don't delete it": then nothing
             minutes >= 1 && has(UNBLOCK) -> wishes(What.LIMIT, UNBLOCK).map { it.copy(minutes = minutes, weekly = weekly) }
             has(FOCUS) && Regex("\\blet\\b").containsMatchIn(t) -> wishes(What.NO_FOCUS, FOCUS)
             has(FOCUS) && has(STOP) && !has(BLOCK) && Regex("\\b(when|during|while)\\b").containsMatchIn(t) -> wishes(What.FOCUS, FOCUS, STOP)
@@ -113,9 +119,10 @@ object Ask {
             has(FOCUS) && has(PUTTING) -> wishes(What.FOCUS, FOCUS, PUTTING)
             has(UNSTAR) -> wishes(What.UNSTAR, UNSTAR)
             has(STAR) && has(AWAY) -> wishes(What.UNSTAR, STAR, AWAY)
+            negated(STAR) -> wishes(What.UNSTAR, STAR, NOT)
             has(STAR) -> wishes(What.STAR, STAR)
-            has(REMOVE) && has(GONE) -> wishes(What.UNINSTALL, REMOVE, GONE)
-            has(REMOVE) -> wishes(What.HIDE, REMOVE).take(1).flatMap { listOf(it, it.copy(what = What.UNINSTALL)) }
+            has(REMOVE) && has(GONE) -> wishes(What.UNINSTALL, REMOVE, GONE, alone = true)
+            has(REMOVE) -> wishes(What.HIDE, REMOVE, alone = true).take(1).flatMap { listOf(it, it.copy(what = What.UNINSTALL)) }
             Regex("^show ").containsMatchIn(t) -> wishes(What.SHOW, Regex("^show "))
             has(INFO) -> wishes(What.INFO, INFO)
             // "instagram 30 min a day", "only an hour of youtube"
@@ -126,9 +133,9 @@ object Ask {
 
     /**
      * The app meant by [said]: by its whole name, the start of it or of a word in it, or a small typo; or its whole name somewhere
-     * among other words ("telegram app completely"). [sure]: whole names only.
+     * among other words ("telegram app completely"). [sure]: whole names only. [alone]: no other words that mean something.
      */
-    internal fun find(said: String, apps: List<Named>, sure: Boolean = false): List<Named> {
+    internal fun find(said: String, apps: List<Named>, sure: Boolean = false, alone: Boolean = false): List<Named> {
         val whole = said.replace(Regex("\\s+"), " ").trim()
         val short = whole.split(' ').filter { it !in SMALL }.joinToString(" ")
         for (q in listOf(whole, short).distinct()) {
@@ -150,5 +157,9 @@ object Ask {
             return scored.filter { it.second == best }.map { it.first }.sortedBy { it.label.length }.take(3)
         }
         return apps.filter { it.label.length >= 4 && " ${it.label.lowercase()} " in " $whole " }.sortedByDescending { it.label.length }.take(1)
+            .filter { a -> !alone || " $whole ".replace(" ${a.label.lowercase()} ", " ").trim().split(' ').all { it.isEmpty() || it in SMALL || it in EMPTY_WORDS } }
     }
+
+    private val EMPTY_WORDS = setOf("gone", "now", "already", "fully", "again", "hidden", "icon", "anymore", "any", "more", "dont", "don't", "really", "too", "right", "phone", "stupid", "annoying", "useless", "old", "unused", "pls", "plz",
+        "thanks", "thank", "asap", "quick", "quickly", "immediately", "hate", "ok", "okay", "bro", "im", "i'm", "done", "never", "so", "much", "waste", "wasting")
 }

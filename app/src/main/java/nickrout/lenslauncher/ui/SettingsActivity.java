@@ -127,6 +127,7 @@ public class SettingsActivity extends BaseActivity
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
+        BarCover.on((android.view.ViewGroup) findViewById(R.id.main_content), androidx.core.content.ContextCompat.getColor(this, R.color.settingsBg));
         ButterKnife.bind(this);
         mSortFab.hide();
         setSupportActionBar(mToolbar);

@@ -273,7 +273,9 @@ object SettingsSearch {
                 var itself = false // set back to what the real one says, not by you
                 setOnCheckedChangeListener { v, _ ->
                     if (itself) return@setOnCheckedChangeListener
+                    switch.isPressed = true // your tap, handed on: some only ask for their permission after a real one
                     switch.performClick() // the real one, with everything that hangs on it
+                    switch.isPressed = false
                     v.post {
                         itself = true; v.isChecked = switch.isChecked; itself = false // it may have said no: a permission is missing
                         flipped?.run()

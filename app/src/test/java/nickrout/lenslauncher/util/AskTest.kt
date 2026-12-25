@@ -50,6 +50,29 @@ class AskTest {
             assertTrue("$q -> ${said(q)}", said(q).isEmpty())
     }
 
+    /** "Don't" turns it round, and something inside an app is not the app. */
+    @Test
+    fun notTheOppositeAndNotTooMuch() {
+        val want = mapOf("dont hide facebook" to "SHOW Facebook", "stop hiding facebook" to "SHOW Facebook", "don't want to see tiktok" to "HIDE TikTok", "do not limit instagram" to "NO_LIMIT Instagram", "stop limiting youtube" to "NO_LIMIT YouTube",
+            "dont limit instagram 30 min" to "NO_LIMIT Instagram", "dont block instagram" to "NO_FOCUS Instagram", "dont pin chrome" to "UNSTAR Chrome", "remove tiktok from my home screen" to "HIDE TikTok", "delete tiktok now" to "UNINSTALL TikTok", "please get rid of the daraz app" to "UNINSTALL Daraz", "delete tiktok pls" to "UNINSTALL TikTok", "uninstall facebook thanks" to "UNINSTALL Facebook", "uninstall tiktok i hate it" to "UNINSTALL TikTok")
+        val wrong = want.filter { (q, w) -> said(q).firstOrNull() != w }.map { "${it.key} -> ${said(it.key)}, not ${it.value}" }; assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+        for (q in listOf("delete facebook messages", "delete facebook account", "delete chats in messenger", "delete alarm clock", "remove youtube ads", "remove password from phone", "dont delete facebook", "do not uninstall daraz", "delete whatsapp photos")) assertTrue("$q -> ${said(q)}", said(q).isEmpty())
+    }
+
+    @Test
+    fun commasTheWayPeopleWriteThem() {
+        val want = mapOf("2,5 * 4" to "2.5 × 4 = 10", "12,50 + 3" to "12.50 + 3 = 15.5", "1,00,000+5" to "100000 + 5 = 100005", "12,34,567 - 7" to "1234567 − 7 = 1234560", "1,200.50 + 3" to "1200.50 + 3 = 1203.5", "1,000,000/2" to "1000000 ÷ 2 = 500000",
+            "5,5 kg to lb" to "5.5 kg = 12.13 lb", "1,000 g to kg" to "1000 g = 1 kg", "0,125 kg to g" to "0.125 kg = 125 g", "0,5 + 1" to "0.5 + 1 = 1.5", "0,125*2" to "0.125 × 2 = 0.25")
+        val wrong = want.filter { (q, w) -> answer(q) != w }.map { "${it.key} -> ${answer(it.key)}, not ${it.value}" }; assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+        for (q in listOf("1,2,3", "1,2,3+4", "10,20")) assertNull("$q -> ${answer(q)}", answer(q))
+    }
+
+    @Test
+    fun aSkipForHeadphonesAlsoMeansYourOwnPair() {
+        assertTrue(Suggestions.covers(Habits.Why.HEADPHONES, Habits.Why.DEVICE)); assertTrue(Suggestions.covers(Habits.Why.CALL, Habits.Why.CALL))
+        assertTrue(!Suggestions.covers(Habits.Why.DEVICE, Habits.Why.HEADPHONES) && !Suggestions.covers(Habits.Why.HEADPHONES, Habits.Why.CHARGING))
+    }
+
     private fun answer(q: String, now: Int = 14 * 60) = when (val a = Answers.read(q, now)) {
         is Answer.Sum -> a.words; is Answer.Timer -> "timer ${Answers.spanText(a.seconds)}"; is Answer.Alarm -> "alarm ${Answers.clockText(a.hour, a.minute)}"; null -> null }
 

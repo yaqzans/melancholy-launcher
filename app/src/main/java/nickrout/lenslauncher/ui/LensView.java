@@ -914,16 +914,28 @@ public class LensView extends View implements GridAccessibility.Host {
         mAppIcons = new ArrayList<>();
         mDrawType = DrawType.APPS;
         setBackgroundColor(ContextCompat.getColor(getContext(), R.color.colorTransparent));
+        if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false); // after a real keyboard's key Android greyed the whole home
         mSettings = new Settings(getContext());
         setupPaints();
         mWorkspaceBackgroundDrawable = (NinePatchDrawable) ContextCompat.getDrawable(getContext(), R.drawable.workspace_bg);
         mTouchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     }
 
+    /**
+     * Room for the bars and the camera hole, never for a keyboard: swipe home out of an app that is typing and Android
+     * still counts that keyboard in for a moment, which squeezed the apps into the space above it. Nothing here needs
+     * room for one: the app list makes its own (HomePanels.sheet).
+     */
     @Override
-    protected boolean fitSystemWindows(Rect insets) {
-        mInsets = insets;
-        return true;
+    public android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets insets) {
+        androidx.core.graphics.Insets bars = androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets, this).getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+        Rect now = new Rect(bars.left, bars.top, bars.right, bars.bottom);
+        if (!now.equals(mInsets)) {
+            mInsets = now;
+            invalidate(); // new edges do not redraw a view by themselves: the old picture stayed until a touch
+        }
+        return insets;
     }
 
     private void setupPaints() {

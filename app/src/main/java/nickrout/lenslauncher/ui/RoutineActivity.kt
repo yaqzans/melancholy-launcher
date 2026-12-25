@@ -180,8 +180,11 @@ class RoutineActivity : AppCompatActivity() {
         else -> getString(R.string.why_missed)
     }
 
+    private var askedPlaceAt = 0L
+
     private fun learnPlaces(on: Boolean) {
         if (on && !nickrout.lenslauncher.util.Weather.hasLocation(this)) {
+            askedPlaceAt = android.os.SystemClock.elapsedRealtime()
             androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), ASK_PLACE)
             return
         }
@@ -190,7 +193,12 @@ class RoutineActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == ASK_PLACE && nickrout.lenslauncher.util.Weather.hasLocation(this)) tell { Suggestions.setLearnPlaces(this, true) }
+        if (requestCode != ASK_PLACE || permissions.isEmpty()) return
+        if (nickrout.lenslauncher.util.Weather.hasLocation(this)) tell { Suggestions.setLearnPlaces(this, true) }
+        else if (android.os.Build.VERSION.SDK_INT >= 23 && !shouldShowRequestPermissionRationale(permissions[0]) && android.os.SystemClock.elapsedRealtime() - askedPlaceAt < 500L) {
+            // refused for good: Android answers at once, without asking (a question put away by hand takes longer). Its own page then
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+        }
     }
 
     // ---- things it noticed (util/Notices.kt): a row each, a tap asks, nothing happens without a yes
@@ -206,9 +214,12 @@ class RoutineActivity : AppCompatActivity() {
             val first = n.pkgs.firstOrNull().orEmpty()
             when (n.kind) {
                 Notices.Kind.FLICK_ON -> notice(c, n, getString(R.string.noticed_flick_on, n.a), getString(R.string.noticed_flick_on_line, n.pkgs.joinToString(", ") { name(it) }), first, R.string.noticed_flick_on_do) {
-                    Flick.setApps(Settings(this), n.pkgs.map { idOf(it).orEmpty() })
-                    Settings(this).save(Settings.KEY_FLICK, true)
-                    startActivity(Intent(this, FlickActivity::class.java)) // to try it with your own thumb
+                    val ids = n.pkgs.mapNotNull { idOf(it) }
+                    if (ids.size == n.pkgs.size) { // the apps are still being read just after a start: nothing half done
+                        Flick.setApps(Settings(this), ids)
+                        Settings(this).save(Settings.KEY_FLICK, true)
+                        startActivity(Intent(this, FlickActivity::class.java)) // to try it with your own thumb
+                    }
                 }
                 Notices.Kind.FLICK_SWAP -> {
                     val last = n.pkgs[1]

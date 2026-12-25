@@ -47,12 +47,14 @@ class WidgetsPanel(private val home: AppCompatActivity, private val context: Con
         PullToClose.attach(scroll, view) { leave.down() }
     }
 
+    private val missing = ArrayList<Int>() // its app was busy or is gone
+
     override fun opening() {
         if (!listening) {
             listening = true
             try { host.startListening() } catch (e: Exception) { e.printStackTrace() }
         }
-        if (shown != WidgetStore.ids(home)) render()
+        if (shown != WidgetStore.ids(home) || missing.any { manager.getAppWidgetInfo(it) != null }) render()
         // also back from Android's permission screens: the cards as they are now
         TodayCard.load(home, view.findViewById(R.id.today_card))
         CalendarCard.load(home, view.findViewById(R.id.calendar_card))
@@ -181,11 +183,12 @@ class WidgetsPanel(private val home: AppCompatActivity, private val context: Con
         column.removeAllViews()
         val ids = WidgetStore.ids(home)
         shown = ids
+        missing.clear()
         empty.visibility = if (ids.isEmpty()) View.VISIBLE else View.GONE
         val d = context.resources.displayMetrics.density
         for (id in ids) {
             // null also happens briefly while the widget's app updates or after boot: skip, never delete here
-            val info: AppWidgetProviderInfo = manager.getAppWidgetInfo(id) ?: continue
+            val info: AppWidgetProviderInfo = manager.getAppWidgetInfo(id) ?: run { missing += id; null } ?: continue // looked for again each time this opens
             // small handle row: app name + "⋯" menu
             val handle = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL

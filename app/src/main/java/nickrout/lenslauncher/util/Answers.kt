@@ -97,7 +97,7 @@ object Answers {
         U(0, "ft|feet|foot", "feet", 0.3048), U(0, "cm|centimeters?|centimetres?", "cm", 0.01), U(0, "in|inch|inches", "inches", 0.0254),
         U(1, "kg|kgs|kilos?|kilograms?", "kg", 1.0), U(1, "lbs?|pounds?", "lb", 0.45359237), U(1, "g|grams?", "g", 0.001), U(1, "oz|ounces?", "oz", 0.028349523),
         U(2, "°? ?c|celsius|centigrade", "°C", 0.0), U(2, "°? ?f|fahrenheit", "°F", 0.0))
-    private val CONVERT = Regex("^(?:how (?:much|many|far) is )?(-?\\d+(?:[.,]\\d+)?) ?([a-z° ]+?) (?:in|to|into|as|=) ?(?:a |an )?([a-z° ]+)$")
+    private val CONVERT = Regex("^(?:how (?:much|many|far) is )?(-?\\d[\\d,]*(?:\\.\\d+)?) ?([a-z° ]+?) (?:in|to|into|as|=) ?(?:a |an )?([a-z° ]+)$")
 
     private fun units(q: String): Answer.Sum? {
         val m = CONVERT.find(q) ?: return null
@@ -105,7 +105,7 @@ object Answers {
         val from = unit(m.groupValues[2]) ?: return null
         val to = unit(m.groupValues[3]) ?: return null
         if (from.kind != to.kind || from === to) return null
-        val x = m.groupValues[1].replace(',', '.').toDouble()
+        val x = commas(m.groupValues[1]).toDoubleOrNull() ?: return null
         val y = when {
             from.kind != 2 -> x * from.by / to.by
             from.shown == "°C" -> x * 9 / 5 + 32
@@ -123,16 +123,22 @@ object Answers {
     internal fun sum(query: String): Answer.Sum? {
         var s = query
         for ((r, to) in WORDED) s = r.replace(s, to)
-        s = s.replace(" ", "").replace(Regex("(?<=\\d),(?=\\d{3}(\\D|$))"), "")
+        val said = s.replace(" ", "")
+        s = commas(said)
         if (s.length > 60 || !Regex("[\\d.+\\-*/^%()]+").matches(s)) return null
         if (Regex("(?<![\\d.])0\\d").containsMatchIn(s)) return null // a phone number, not a sum
-        if (Regex("^\\d{5,}-\\d+$").matches(s) || Regex("^\\d{1,4}([-/])\\d{1,2}\\1\\d{1,4}$").matches(s)) return null // a number to call, a date
+        if (Regex("^\\d{5,}-\\d+$").matches(said) || Regex("^\\d{1,4}([-/])\\d{1,2}\\1\\d{1,4}$").matches(s)) return null // a number to call, a date
         val p = Parser(s)
         val v = try { p.all() } catch (e: IllegalArgumentException) { return null }
         if (p.did == 0 || v.isNaN() || v.isInfinite() || abs(v) >= 1e15) return null
         val pretty = s.replace("%*", "% of ").replace("*", " × ").replace("/", " ÷ ").replace("+", " + ").replace(Regex("(?<=[\\d)%])-"), " − ")
         return Answer.Sum("$pretty = ${shown(v)}", shown(v))
     }
+
+    // 1,200 and 1,00,000 are grouped; in 2,5 and 12,50 and 0,125 the comma is a decimal point
+    private fun commas(s: String): String = Regex("(?<![\\d.,])[1-9]\\d{0,2}(?:,\\d{2,3})*,\\d{3}(?![\\d,])").replace(s) { it.value.replace(",", "") }
+        .replace(Regex("(?<![\\d.,])0,(?=\\d+(?![\\d,]))"), "0.")
+        .replace(Regex("(?<=\\d),(?=\\d{1,2}(?!\\d))"), ".")
 
     private fun shown(v: Double): String {
         val r = java.math.BigDecimal(v).round(java.math.MathContext(12)).let { if (it.scale() > 8) it.setScale(8, java.math.RoundingMode.HALF_UP) else it }

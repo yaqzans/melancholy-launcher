@@ -70,6 +70,52 @@ class QuickAndPanelsTest {
         return up
     }
 
+    /** What Android tells home's window: the bars, and [keys] pixels of a keyboard, counted in as a window that makes room for one gets them. */
+    private fun told(a: HomeActivity, keys: Int, bars: Boolean = true) {
+        val w = android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.statusBars(), android.graphics.Insets.of(0, if (bars) 60 else 0, 0, 0))
+            .setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(0, 0, 0, if (bars) 48 else 0))
+            .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, keys)).build()
+        android.view.WindowInsets::class.java.getDeclaredField("mCompatInsetsTypes").apply { isAccessible = true }
+            .setInt(w, android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
+        a.window.decorView.dispatchApplyWindowInsets(w)
+    }
+
+    @Test
+    fun aKeyboardLeftOpenInAnotherAppDoesNotSqueezeHome() {
+        for (style in 0..3) {
+            s.save(Settings.KEY_HOME_STYLE, style)
+            val a = home(); val lens = a.findViewById<LensView>(R.id.lens_view_apps); val pic = Bitmap.createBitmap(a.window.decorView.width, a.window.decorView.height, Bitmap.Config.ARGB_8888)
+            fun area() = android.graphics.RectF().also { a.window.decorView.draw(Canvas(pic)); it.set(org.robolectric.util.ReflectionHelpers.getField<android.graphics.RectF>(lens, "mGridArea")) }
+            fun where() = all(a.window.decorView).filter { it.isShown }.map { v -> IntArray(2).let { v.getLocationInWindow(it); "${v.javaClass.simpleName} ${it[0]},${it[1]} ${v.width}x${v.height} ${v.paddingBottom}" } }
+            told(a, 0); idle(); val before = area(); val places = where(); assertTrue("style $style has a grid", before.height() > 200)
+            told(a, 900); idle()
+            assertEquals("style $style, nothing on home moved", places, where())
+            assertEquals("style $style, the other app's keyboard still up", before, area())
+            told(a, 0); idle()
+            assertEquals("style $style, the keyboard gone", before, area())
+            ctl.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun homeDrawsAgainWhenTheBarsComeBack() {
+        val a = home(); val seen = Shadows.shadowOf(a.findViewById<LensView>(R.id.lens_view_apps)); told(a, 0); idle()
+        seen.clearWasInvalidated(); told(a, 0); assertFalse("the same again: nothing to draw", seen.wasInvalidated())
+        told(a, 0, bars = false); assertTrue("a game had hidden the bars", seen.wasInvalidated()); idle()
+        seen.clearWasInvalidated(); told(a, 0); assertTrue("they came back", seen.wasInvalidated())
+    }
+
+    @Test
+    fun theAppListStillMakesRoomForItsOwnKeyboard() {
+        s.save(Settings.KEY_PAD_HAPTICS, true); val a = home(); val pad = a.findViewById<View>(R.id.pad_home); touch(pad, -200f, 0f, 200); idle(900)
+        assertEquals("felt on letting go", android.view.HapticFeedbackConstants.CONTEXT_CLICK, Shadows.shadowOf(pad).lastHapticFeedbackPerformed())
+        val page = all(a.window.decorView).first { it.id == R.id.app_list_search }
+        fun bottom(): Int { var v: View? = page; var n = 0; while (v != null) { n = maxOf(n, v.paddingBottom); v = v.parent as? View }; return n }
+        told(a, 900); idle(); assertEquals(900, bottom())
+        told(a, 0); idle(); assertEquals(48, bottom())
+    }
+
     @Test
     fun flicksOpenTheirAppAndNothingElseDoes() {
         s.save(Settings.KEY_FLICK, true); Flick.setApps(s, listOf("p3-a", "p17-a", "p40-a"))

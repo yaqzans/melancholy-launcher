@@ -44,7 +44,8 @@ Android 5 or newer. The download starts straight away.<br>
   the download went from 6 to 4 MB.
 
 No language model and no internet behind the search: fixed rules, on your phone.
-[Read everything that changed](https://github.com/yaqzans/melancholy-launcher/releases/tag/v3.2.5).
+[Read everything that changed](https://github.com/yaqzans/melancholy-launcher/releases/tag/v3.2.5). **3.2.6** fixes what 3.2.5 broke, above all a home that came back squeezed after an app with a keyboard:
+[what was fixed](https://github.com/yaqzans/melancholy-launcher/releases/tag/v3.2.6).
 
 ## Since 3.2.4: it learns your routine
 

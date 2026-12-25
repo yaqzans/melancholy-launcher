@@ -60,7 +60,10 @@ class AppListPanel(private val home: AppCompatActivity, private val context: Con
     private var autoOpen: Runnable? = null
     private var autoOpenKey: String? = null
     private var made: List<Any?>? = null // what the list was made from
-    private fun hidden(apps: List<App>) = apps.count { !AppPersistent.getAppVisibility(it.packageName.toString(), it.name.toString()) }
+    private fun hidden(apps: List<App>) = apps.filter { !AppPersistent.getAppVisibility(it.packageName.toString(), it.name.toString()) }.map { it.packageName.toString() to it.name.toString() }
+    /** An app was opened from here: the list goes as soon as that covers it. */
+    var leaving = false
+        private set
     private var went = false // a search was taken to the web or the store
     private var fresh = true // nothing typed or scrolled yet since it came out
 
@@ -109,6 +112,7 @@ class AppListPanel(private val home: AppCompatActivity, private val context: Con
         } else adapter.dots()
         if (fresh) list.scrollToPosition(0)
         fresh = false
+        strip.refreshColour()
     }
 
     override fun opened(search: Boolean) {
@@ -127,12 +131,18 @@ class AppListPanel(private val home: AppCompatActivity, private val context: Con
             search.setText("")
         }
         went = false
+        leaving = false
         view.translationY = 0f
         view.alpha = 1f
         fresh = true
     }
 
-    /** Home is no longer in front: a single match must not open by itself now. */
+    /** What is typed in the search; put back after home was made again, without opening anything by itself. */
+    var typed: String
+        get() = search.text.toString()
+        set(value) { search.setText(value); search.setSelection(value.length); cancelAutoOpen() }
+
+    /** Home is no longer in front, or the list is on its way out: a single match must not open by itself now. */
     fun pause() = cancelAutoOpen()
 
     private fun imm() = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -283,11 +293,12 @@ class AppListPanel(private val home: AppCompatActivity, private val context: Con
         val done = deed.run()
         made = null
         loadApps()
+        leave.changed()
         if (done == null) return // Android's own screen, or the clock app, is in front now
         hideKeyboard()
         search.setText("")
         val bar = com.google.android.material.snackbar.Snackbar.make(view, done.words, UNDO_MS)
-        done.undo?.let { u -> bar.setAction(R.string.app_list_undo) { u(); made = null; loadApps(); rebuild() }.setActionTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.panelInk)) }
+        done.undo?.let { u -> bar.setAction(R.string.app_list_undo) { u(); made = null; loadApps(); rebuild(); leave.changed() }.setActionTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.panelInk)) }
         bar.show()
     }
 
@@ -310,6 +321,7 @@ class AppListPanel(private val home: AppCompatActivity, private val context: Con
     // an app opens on top of us: the panel goes once the app covers it, so home never flashes in between
     private fun leaveForApp() {
         hideKeyboard()
+        leaving = true
         handler.postDelayed({ leave.now() }, 400)
     }
 
@@ -327,7 +339,7 @@ class AppListPanel(private val home: AppCompatActivity, private val context: Con
         menu.menu.add(2, 3, 13, R.string.app_list_uninstall)
         menu.setOnMenuItemClickListener {
             when (it.itemId) {
-                1 -> { PinStore.setPinned(context, item.key, !pinned); rebuild() }
+                1 -> { PinStore.setPinned(context, item.key, !pinned); rebuild(); leave.changed() }
                 2 -> home.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
                 3 -> home.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))) // Android asks to confirm
                 4 -> hideWithUndo(item)
@@ -351,12 +363,14 @@ class AppListPanel(private val home: AppCompatActivity, private val context: Con
                 if (which < s.groups.size) {
                     nickrout.lenslauncher.util.FreeLayout.addTo(s, s.groups[which].id, key)
                     nickrout.lenslauncher.util.FreeLayout.save(context, s)
+                    leave.changed()
                 } else {
                     FreeUi.askNameColour(home, context.getString(R.string.free_new_group),
                         context.getString(R.string.free_group_default, s.groups.size + 1),
                         nickrout.lenslauncher.util.FreeLayout.nextColour(s)) { n, c ->
                         nickrout.lenslauncher.util.FreeLayout.newGroup(s, n, c, listOf(key))
                         nickrout.lenslauncher.util.FreeLayout.save(context, s)
+                        leave.changed()
                     }
                 }
             }.show()
