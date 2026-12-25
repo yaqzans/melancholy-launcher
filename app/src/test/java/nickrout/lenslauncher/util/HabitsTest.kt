@@ -132,7 +132,7 @@ class HabitsTest {
         val gym = Habits.told("gym", 0b1001010, 7 * 60, 10 * 60) // Sunday, Tuesday, Thursday
         val l = Habits.withTold(none, listOf(gym))
         fun gymAt(back: Int, h: Int, opens: Map<String, List<Long>> = emptyMap()) = Habits.rank(l, opens, at(back, h, 0), zone).any { it.pkg == "gym" }
-        assertTrue(gymAt(6, 8)); assertTrue(!gymAt(5, 8)); assertTrue(!gymAt(6, 11))
+        assertTrue(gymAt(6, 8)); assertTrue(!gymAt(5, 8)); assertTrue("not yet, and you said so yourself: it still asks for two hours", gymAt(6, 11)); assertTrue(!gymAt(6, 13))
         assertTrue("done", !gymAt(6, 9, mapOf("gym" to listOf(at(6, 7, 30)))))
         val late = Habits.withTold(none, listOf(Habits.told("story", Habits.EVERY_DAY, 23 * 60, 90)))
         assertEquals("past midnight", "story", Habits.rank(late, emptyMap(), at(1, 0, 40), zone).first().pkg)

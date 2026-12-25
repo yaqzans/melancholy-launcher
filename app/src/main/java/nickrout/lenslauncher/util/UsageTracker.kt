@@ -22,6 +22,7 @@ object UsageTracker {
     private val launches = HashMap<String, MutableList<Long>>()
     private val counts = HashMap<String, Int>()
     private var maxCount = 0
+    private var total = 0
     private var loaded = false
     private var pendingWrite = false
     private var lastRecompute = 0L
@@ -129,6 +130,18 @@ object UsageTracker {
         }
     }
 
+    /** How often this app was opened from the launcher in the window; 0 outside the top [SystemUsage.TOP_APPS]. */
+    @JvmStatic
+    fun opens(identifier: String): Int = synchronized(lock) { counts[identifier] ?: 0 }
+
+    /** When an app was last opened from the launcher, 0 if never. */
+    @JvmStatic
+    fun lastLaunchAt(): Long = synchronized(lock) { launches.values.maxOfOrNull { it.lastOrNull() ?: 0L } ?: 0L }
+
+    /** All opens in the window, every app. */
+    @JvmStatic
+    fun totalOpens(): Int = synchronized(lock) { total }
+
     // caller holds lock
     private fun recompute(now: Long) {
         lastRecompute = now
@@ -145,6 +158,7 @@ object UsageTracker {
             }
             counts[e.key] = e.value.size
         }
+        total = counts.values.sum()
         // only the top 10 apps get a ring, so it means "your apps", not "everything you touched once"
         val top = counts.entries.sortedByDescending { it.value }.take(SystemUsage.TOP_APPS).map { it.key }.toSet()
         counts.keys.retainAll(top)

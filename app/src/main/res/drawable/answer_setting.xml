@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a setting among the apps: two sliders in a soft circle -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="38dp" android:height="38dp" android:viewportWidth="38" android:viewportHeight="38">
+    <path android:fillColor="@color/panelMute" android:fillAlpha="0.16" android:pathData="M19,19m-17,0a17,17 0,1 1,34 0a17,17 0,1 1,-34 0"/>
+    <path android:strokeColor="@color/panelInk" android:strokeWidth="1.8" android:strokeLineCap="round" android:pathData="M12,15 L26,15 M12,23 L26,23"/>
+    <path android:fillColor="@color/panelInk" android:pathData="M22,15m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0 M16,23m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0"/>
+</vector>

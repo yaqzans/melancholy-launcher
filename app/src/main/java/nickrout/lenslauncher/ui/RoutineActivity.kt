@@ -8,7 +8,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import nickrout.lenslauncher.R
 import nickrout.lenslauncher.model.AppPersistent
+import nickrout.lenslauncher.util.Flick
 import nickrout.lenslauncher.util.Habits
+import nickrout.lenslauncher.util.Notices
 import nickrout.lenslauncher.util.Settings
 import nickrout.lenslauncher.util.Suggestions
 import nickrout.lenslauncher.util.SystemUsage
@@ -44,6 +46,9 @@ class RoutineActivity : AppCompatActivity() {
             try {
                 val apps = appsOnHome(this)
                 val r = Suggestions.routine(this, apps)
+                val seen = java.util.concurrent.LinkedBlockingQueue<List<nickrout.lenslauncher.util.Aim.Try>>()
+                nickrout.lenslauncher.util.Aim.read(this) { seen.offer(it) }
+                noticed = try { Notices.gather(this, apps, seen.poll(3, java.util.concurrent.TimeUnit.SECONDS).orEmpty()) } catch (e: Exception) { e.printStackTrace(); emptyList() }
                 runOnUiThread { if (!isDestroyed) show(r, apps, null) }
                 val t = Suggestions.test(this, apps)
                 runOnUiThread { if (!isDestroyed) show(r, apps, t) }
@@ -53,11 +58,15 @@ class RoutineActivity : AppCompatActivity() {
         }, "routine").start()
     }
 
+    internal var noticed: List<Notices.Notice> = emptyList()
+
     internal fun show(r: Suggestions.Routine, apps: Set<String>, tested: List<Habits.Tested>?) {
         page.clear()
         page.note(resources.getQuantityString(R.plurals.routine_record, r.days, r.days, r.opens))
         if (!Settings(this).getBoolean(Settings.KEY_SUGGESTIONS)) page.note(getString(R.string.suggestions_off))
+        page.live().let { line -> Suggestions.learning(this) { l -> if (l != null && !isDestroyed) { line.text = stillLearning(this, l); line.visibility = android.view.View.VISIBLE } } }
 
+        showNoticed(apps)
         page.heading(R.string.routine_sure)
         val sure = page.card()
         for (s in r.learned.slots) page.row(sure, name(s.pkg), whenText(this, s) + "\n" + (if (s.told) getString(R.string.routine_told) else getString(R.string.routine_seen, s.hits, s.chances)), icon(s.pkg),
@@ -69,6 +78,9 @@ class RoutineActivity : AppCompatActivity() {
             page.row(sure, name(pkg), getString(words) + "\n" + getString(R.string.routine_seen_times, hits, all), icon(pkg)) {
                 askAbout(pkg, Habits.Skip(pkg, if (words == R.string.routine_charger) Habits.Why.CHARGING else Habits.Why.HEADPHONES), getString(words))
             }
+        }
+        for (t in r.triggered) page.row(sure, name(t.pkg), triggerText(t.why, t.about) + "\n" + getString(R.string.routine_seen_times, t.hits, t.all), icon(t.pkg)) {
+            askAbout(t.pkg, Habits.Skip(t.pkg, t.why), triggerText(t.why, t.about))
         }
         if (sure.childCount == 0) page.row(sure, getString(R.string.routine_none), getString(R.string.routine_none_why))
 
@@ -90,6 +102,14 @@ class RoutineActivity : AppCompatActivity() {
             val c = page.card()
             for (k in r.skips) page.row(c, name(k.pkg), skipText(k), icon(k.pkg), getString(R.string.routine_bring_back), true) { tell { Suggestions.skip(this, k, false) } }
         }
+
+        page.heading(R.string.routine_knows)
+        val knows = page.card()
+        val places = Settings(this).getBoolean(Settings.KEY_LEARN_PLACES) && nickrout.lenslauncher.util.Weather.hasLocation(this)
+        page.row(knows, getString(R.string.routine_places), getString(if (places) R.string.routine_places_on else R.string.routine_places_off), null,
+            getString(if (places) R.string.search_on else R.string.search_off), places) { learnPlaces(!places) }
+        val calendar = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        page.row(knows, getString(R.string.routine_others), getString(R.string.routine_others_line, if (calendar) getString(R.string.routine_others_events) else ""))
 
         page.heading(R.string.routine_out)
         val out = page.card()
@@ -149,6 +169,99 @@ class RoutineActivity : AppCompatActivity() {
         Habits.Why.AFTER -> getString(R.string.why_after)
         Habits.Why.HEADPHONES -> getString(R.string.routine_headphones)
         Habits.Why.CHARGING -> getString(R.string.routine_charger)
+        else -> triggerText(k.why, "")
+    }
+
+    private fun triggerText(why: Habits.Why, about: String): String = when (why) {
+        Habits.Why.DEVICE -> if (about.isEmpty()) getString(R.string.routine_headphones) else getString(R.string.routine_device, about)
+        Habits.Why.EVENT -> if (about.isEmpty()) getString(R.string.routine_event_any) else getString(R.string.routine_event, about)
+        Habits.Why.CALL -> getString(R.string.routine_call)
+        Habits.Why.PLACE -> if (about.isEmpty()) getString(R.string.why_place) else getString(R.string.routine_place, about)
+        else -> getString(R.string.why_missed)
+    }
+
+    private fun learnPlaces(on: Boolean) {
+        if (on && !nickrout.lenslauncher.util.Weather.hasLocation(this)) {
+            androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), ASK_PLACE)
+            return
+        }
+        tell { Suggestions.setLearnPlaces(this, on) }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == ASK_PLACE && nickrout.lenslauncher.util.Weather.hasLocation(this)) tell { Suggestions.setLearnPlaces(this, true) }
+    }
+
+    // ---- things it noticed (util/Notices.kt): a row each, a tap asks, nothing happens without a yes
+
+    private fun idOf(pkg: String): String? = nickrout.lenslauncher.AppsSingleton.getInstance().apps.orEmpty().firstOrNull { it.packageName.toString() == pkg }
+        ?.let { AppPersistent.generateIdentifier(pkg, it.name.toString()) }
+
+    private fun showNoticed(apps: Set<String>) {
+        if (noticed.isEmpty()) return
+        page.heading(R.string.noticed)
+        val c = page.card()
+        for (n in noticed) {
+            val first = n.pkgs.firstOrNull().orEmpty()
+            when (n.kind) {
+                Notices.Kind.FLICK_ON -> notice(c, n, getString(R.string.noticed_flick_on, n.a), getString(R.string.noticed_flick_on_line, n.pkgs.joinToString(", ") { name(it) }), first, R.string.noticed_flick_on_do) {
+                    Flick.setApps(Settings(this), n.pkgs.map { idOf(it).orEmpty() })
+                    Settings(this).save(Settings.KEY_FLICK, true)
+                    startActivity(Intent(this, FlickActivity::class.java)) // to try it with your own thumb
+                }
+                Notices.Kind.FLICK_SWAP -> {
+                    val last = n.pkgs[1]
+                    val how = when { n.b >= 15 -> getString(R.string.noticed_times, Math.round(n.b / 10f)); n.b >= 7 -> getString(R.string.noticed_once); else -> getString(R.string.noticed_rarely) }
+                    notice(c, n, getString(R.string.noticed_flick_swap, name(first), n.a), if (last.isEmpty()) getString(R.string.noticed_flick_free_line, name(first))
+                        else getString(R.string.noticed_flick_swap_line, name(last), how, name(first)), first, if (last.isEmpty()) R.string.noticed_flick_free_do else R.string.noticed_flick_swap_do) {
+                        val s = Settings(this); val now = Flick.apps(s).toMutableList()
+                        val at = now.indexOfFirst { it.substringBeforeLast('-', "") == last }
+                        val id = idOf(first)
+                        if (at >= 0 && id != null) { now[at] = id; Flick.setApps(s, now) }
+                        onResume()
+                    }
+                }
+                Notices.Kind.WRONG -> notice(c, n, getString(R.string.noticed_wrong, n.a), getString(R.string.noticed_wrong_line), "", R.string.noticed_wrong_do) { startActivity(Intent(this, ThumbTestActivity::class.java)) }
+                Notices.Kind.OLD -> notice(c, n, getString(R.string.noticed_old, n.a), getString(R.string.noticed_old_line), "", R.string.noticed_old_do) { hideOld(n) }
+                Notices.Kind.PEAK -> notice(c, n, getString(R.string.noticed_peak, name(first)), getString(R.string.noticed_peak_line, n.b, hour(n.a), hour(n.a + 3)), first, R.string.noticed_peak_do) {
+                    startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_FIND, "setting_focus"))
+                }
+            }
+        }
+    }
+
+    private fun hour(h: Int) = nickrout.lenslauncher.util.Answers.clockText(h % 24, 0).replace(":00", "")
+
+    private fun notice(card: android.widget.LinearLayout, n: Notices.Notice, title: String, line: String, pkg: String, action: Int, act: () -> Unit) {
+        page.row(card, title, line, if (pkg.isEmpty()) null else icon(pkg), getString(action), true) {
+            AlertDialog.Builder(this).setTitle(title).setMessage(line)
+                .setPositiveButton(action) { _, _ -> act() }
+                .setNegativeButton(R.string.noticed_not_now) { _, _ -> Notices.dismiss(this, n); onResume() }
+                .show()
+        }
+    }
+
+    /** The apps not opened for months, longest ago first. None is ticked for you: it can be most of a phone. */
+    internal fun hideOld(n: Notices.Notice) {
+        val list = n.pkgs.map { it to name(it) }
+        val on = BooleanArray(list.size)
+        val d = AlertDialog.Builder(this).setTitle(getString(R.string.noticed_old, list.size))
+            .setMultiChoiceItems(list.map { it.second }.toTypedArray(), on) { _, i, yes -> on[i] = yes }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.noticed_old_all, null)
+            .setPositiveButton(R.string.noticed_old_hide) { _, _ ->
+                val gone = list.filterIndexed { i, _ -> on[i] }.map { it.first }.toSet()
+                if (gone.isEmpty()) return@setPositiveButton
+                for (a in nickrout.lenslauncher.AppsSingleton.getInstance().apps.orEmpty()) if (a.packageName.toString() in gone) AppPersistent.setAppVisibility(a.packageName.toString(), a.name.toString(), false)
+                sendBroadcast(Intent(this, nickrout.lenslauncher.background.BroadcastReceivers.AppsVisibilityChangedReceiver::class.java))
+                Notices.dismiss(this, n)
+                android.widget.Toast.makeText(this, getString(R.string.noticed_old_done, gone.size), android.widget.Toast.LENGTH_LONG).show()
+                onResume()
+            }.show()
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { // stays open, so you can take some off again
+            for (i in on.indices) { on[i] = true; d.listView.setItemChecked(i, true) }
+        }
     }
 
     // the apps it must not learn from: ticks, a search box, the ticked ones on top
@@ -159,7 +272,7 @@ class RoutineActivity : AppCompatActivity() {
         var shown = all
         val list = android.widget.ListView(this).apply { choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE; divider = null; id = R.id.focus_pick_list }
         fun fill(q: String) {
-            shown = all.filter { q.isBlank() || SearchMatch.score(it.first, q.trim().lowercase()) != null }
+            shown = if (q.isBlank()) all else SearchMatch.best(all, q.trim().lowercase()) { it.first }
             list.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_multiple_choice, shown.map { it.first })
             shown.forEachIndexed { i, a -> list.setItemChecked(i, a.second in ticked) }
         }
@@ -190,8 +303,43 @@ class RoutineActivity : AppCompatActivity() {
     private fun pickApp(apps: Set<String>) {
         val not = Suggestions.notTeachable(this) + packageName
         val list = apps.filter { it !in not }.map { name(it) to it }.sortedBy { it.first.lowercase() }
-        AlertDialog.Builder(this).setTitle(R.string.routine_teach_app)
-            .setItems(list.map { it.first }.toTypedArray()) { _, i -> pickDays(list[i].second) }.show()
+        // every app with its icon, and a search box: the list can be long
+        val d = resources.displayMetrics.density
+        var shown = list
+        val rows = object : android.widget.BaseAdapter() {
+            override fun getCount() = shown.size
+            override fun getItem(i: Int) = shown[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getView(i: Int, old: android.view.View?, parent: android.view.ViewGroup): android.view.View {
+                val v = old ?: layoutInflater.inflate(R.layout.item_app_list_row, parent, false)
+                v.findViewById<android.widget.TextView>(R.id.app_row_name).text = shown[i].first
+                v.findViewById<android.widget.ImageView>(R.id.app_row_icon).setImageDrawable(icon(shown[i].second))
+                return v
+            }
+        }
+        val search = android.widget.EditText(this).apply {
+            hint = getString(R.string.app_list_search_hint, list.size)
+            isSingleLine = true
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    val q = s.toString().trim().lowercase()
+                    shown = if (q.isEmpty()) list else SearchMatch.best(list, q) { it.first }
+                    rows.notifyDataSetChanged()
+                }
+            })
+        }
+        val apps = android.widget.ListView(this).apply { divider = null; adapter = rows; id = R.id.focus_pick_list }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.routine_teach_app)
+            .setView(android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding((20 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), 0)
+                addView(search)
+                addView(apps, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            })
+            .setNegativeButton(android.R.string.cancel, null).show()
+        apps.setOnItemClickListener { _, _, i, _ -> val pkg = shown[i].second; dialog.dismiss(); pickDays(pkg) }
     }
 
     private fun pickDays(pkg: String) {
@@ -215,7 +363,14 @@ class RoutineActivity : AppCompatActivity() {
     }
 
     private fun pickTime(title: Int, at: Int, then: (Int) -> Unit) {
-        android.app.TimePickerDialog(this, { _, h, m -> then(h * 60 + m) }, at / 60, at % 60, DateFormat.is24HourFormat(this)).apply { setTitle(title) }.show()
+        // Android's own clock dialog leaves its title out, and without one "from" and "until" look the same
+        @Suppress("DEPRECATION")
+        val clock = android.widget.TimePicker(this).apply { setIs24HourView(DateFormat.is24HourFormat(context)); currentHour = at / 60; currentMinute = at % 60; setPadding(0, (12 * resources.displayMetrics.density).toInt(), 0, 0) }
+        AlertDialog.Builder(this).setTitle(title).setView(clock).setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                clock.clearFocus() // a number being typed counts too
+                @Suppress("DEPRECATION") then(clock.currentHour * 60 + clock.currentMinute)
+            }.show()
     }
 
     internal fun taught(pkg: String, days: Int, from: Int, to: Int) {
@@ -240,9 +395,16 @@ class RoutineActivity : AppCompatActivity() {
     private fun icon(pkg: String) = try { packageManager.getApplicationIcon(pkg) } catch (e: Exception) { null }
 
     companion object {
+        private const val ASK_PLACE = 61
+
         /** Packages with an app on home: a hidden app never glows. */
         fun appsOnHome(c: Context): Set<String> = c.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .filter { AppPersistent.getAppVisibility(it.activityInfo.packageName, it.activityInfo.name) }.map { it.activityInfo.packageName }.toSet()
+
+        /** "Still learning: day 12 of 14. The first ring can come on Saturday 26 December." */
+        @JvmStatic
+        fun stillLearning(c: Context, l: Suggestions.Learning): String = c.getString(R.string.suggestions_learning, l.day, nickrout.lenslauncher.util.Habits.MIN_RECORD_DAYS,
+            DateFormat.format(DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEdMMMM"), l.firstAt))
 
         fun daysText(c: Context, days: Int): String {
             if (days == Habits.EVERY_DAY) return c.getString(R.string.suggestions_every_day).replaceFirstChar { it.uppercase() }

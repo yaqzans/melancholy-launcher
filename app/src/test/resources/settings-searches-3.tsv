@@ -1,0 +1,80 @@
+swipe the lil ball to open stuff	setting_flick|setting_flick_apps
+change the 3 apps on corner thumb thing	setting_flick|setting_flick_apps
+i flick it and wrong app come	setting_flick|setting_flick_apps
+shortcut when i quickly push the stick	setting_flick|setting_flick_apps
+go back to last app	setting_tap_last
+tap the dot thing opens old app why	setting_tap_last
+how i switch between two apps fast	setting_tap_last
+return previus app button	setting_tap_last
+see message without opening it	setting_peek
+hold on app shows msg, turn off	setting_peek
+dont want blue tick just read text	setting_peek
+what is that dot preview popup	setting_peek
+how fast am i opening apps	setting_speed
+wrong app keeps opening, how many times	setting_speed
+is there stats for my mistakes	setting_speed
+show me my speed	setting_speed
+change the whole home screen style	setting_looks
+i want diffrent design for front page	setting_looks
+any themes	setting_looks
+make my phone look nice one click	setting_looks|setting_try_wallpaper
+finger between two apps which one opens	setting_favour_used
+it picks wrong one when im in middle	setting_favour_used|setting_speed
+prefer the app i use more	setting_favour_used
+stop choosing the other icon between them	setting_favour_used
+why is there green circle on app	setting_suggestions
+turn off green ring its annoying	setting_suggestions
+phone guessing which app i want	setting_suggestions|setting_suggestions_learned
+highlight app i open every morning	setting_suggestions
+what did it learn about me	setting_suggestions_learned
+delete my habits it remembered	setting_suggestions_learned
+teach it i open maps at 8	setting_suggestions_learned
+see list of my routine	setting_suggestions_learned
+where is the intro	tour_again
+show me how to use again	tour_again
+i skipped the begining tutorial	tour_again
+what can this app access	setting_permissions
+is it spying on me	setting_permissions
+allow or block things it uses	setting_permissions
+is there new version	setting_updates
+how to update this launcher	setting_updates
+stop telling me to upgrade	setting_updates
+put my photo in background	setting_try_wallpaper
+how to set picture from gallery	setting_try_wallpaper
+change walpaper	setting_try_wallpaper
+where are all my apps	help_apps
+cant find app drawer	help_apps
+how to see every app installed	help_apps
+where is widgit	help_widgets
+add clock and weather boxes	help_widgets
+how get to the widgets screen	help_widgets
+how to pull the notification bar	help_notifications
+whats the line at bottom for	help_notifications
+cant see my notifcations	help_notifications
+how to lock screen	help_lock
+turn screen off without power button	help_lock
+double tap to sleep phone	help_lock
+i touched by mistake how to cancel	help_cancel
+dont want to open anything now	help_cancel
+how to let go without launching	help_cancel
+how to add to favrites	help_favourite
+pin app i like	help_favourite
+star an app how	help_favourite
+how to uninstal app	help_uninstall
+remove this game from phone	help_uninstall
+i want delete apps	help_uninstall
+im left handed	help_hand
+move buttons to other side	help_hand
+thumb cant reach, put it right side	help_hand
+where is setting of launcher	help_settings
+how do i open options	help_settings
+cant find the menu to change things	help_settings
+how to set alarm	help_alarm
+where is calender	help_alarm
+tap on time to see dates	help_alarm
+open my alarms from clock	help_alarm
+which apps drawer, i only see few	help_apps
+swipe down for messages from top	help_notifications
+my kid deleting apps how uninstall	help_uninstall
+switch to other hand plz	help_hand
+how i get in setings	help_settings

@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- when you open which app stays on this phone (util/Suggestions.kt) -->
+<!-- when you open which app, and what you search for, stays on this phone (util/Suggestions.kt, util/AppWords.kt) -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="suggest_opens.json" />
         <exclude domain="file" path="suggest_opens.json.tmp" />
         <exclude domain="file" path="usage_launches.json" />
+        <exclude domain="file" path="aim.csv" />
+        <exclude domain="sharedpref" path="search_picks.xml" />
+        <exclude domain="sharedpref" path="settings_place.xml" />
+        <exclude domain="sharedpref" path="noticed.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="suggest_opens.json" />
         <exclude domain="file" path="suggest_opens.json.tmp" />
         <exclude domain="file" path="usage_launches.json" />
+        <exclude domain="file" path="aim.csv" />
+        <exclude domain="sharedpref" path="search_picks.xml" />
+        <exclude domain="sharedpref" path="settings_place.xml" />
+        <exclude domain="sharedpref" path="noticed.xml" />
     </device-transfer>
 </data-extraction-rules>

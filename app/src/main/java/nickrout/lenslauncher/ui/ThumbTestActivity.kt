@@ -155,6 +155,7 @@ class ThumbTestActivity : AppCompatActivity() {
         root.addView(joystick, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or (if (left) Gravity.START else Gravity.END)).apply {
             setMargins(margin, 0, margin, bottom)
         })
+        HomePlace.keep(root, joystick, bottom)
 
         progress = text("", 15f, 0xFFF5F5F7.toInt()).apply { gravity = Gravity.CENTER; fitsSystemWindows = true }
         root.addView(progress, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = (40 * d).toInt() })

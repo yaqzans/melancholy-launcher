@@ -15,6 +15,8 @@ import java.util.concurrent.Executors
  * keeps its list of opened apps for a few days only, so this keeps its own (the last 8 weeks, in one small file that
  * never leaves the phone). [Habits] finds the patterns: times of day, on which days, and which app follows which.
  * Taken out here:
+ * Besides the clock it knows a few moments: headphones or a car by name, the charger, an event starting, a call ending, and coming
+ * to a place (only when you switch that on). Each has to show a habit on you first.
  *  - focus apps and apps with a daily limit (you said they distract you), the apps you left out, the launcher itself;
  * It stays in the background: one app at a time, a ring of a few seconds while its time lasts, gone as soon
  * as the app is opened. How often is up to your own days: an app with three spikes has three times for it. With Suggestions and Cool-down both off, nothing is recorded.
@@ -49,6 +51,14 @@ object Suggestions {
     private val charges = ArrayList<Long>()                       // when the charger was connected
     private val plugs = ArrayList<Long>()                         // when headphones were connected
     private const val PLUG_GLOW_MS = 10 * 60_000L                 // a suggestion after connecting something lasts 10 minutes
+    // other moments that may set an app off: "d:Buds Pro" connected, "c:" a call ended, "p:3" came to place 3. Kept silently; Habits.followers
+    // has to find a habit in them before anything rings
+    private val moments = HashMap<String, MutableList<Long>>()
+    private val places = ArrayList<DoubleArray>()                 // only with Learn by place on: about 1 km exact, never sent
+    private var placeNow = -1
+    private val chats = HashMap<String, MutableList<Long>>()      // "app\nitem" -> when, for apps that tell Android which chat was opened
+    @Volatile private var events: Map<String, List<Long>> = emptyMap() // your calendar's repeated events, read once a day, never stored
+    private const val PLACE_KM = 2.5f
     @Volatile private var cooling: Set<String> = emptySet()
     private var loaded = false
     private val io = Executors.newSingleThreadExecutor()
@@ -99,10 +109,13 @@ object Suggestions {
                 for (i in 0 until pl.length()) plugs.add(pl.getLong(i))
                 val ch = j.optJSONArray("charges") ?: JSONArray()
                 for (i in 0 until ch.length()) charges.add(ch.getLong(i))
+                for ((name, into) in listOf("moments" to moments, "chats" to chats)) j.optJSONObject(name)?.let { o2 -> for (k in o2.keys()) into[k] = o2.getJSONArray(k).let { a -> MutableList(a.length()) { a.getLong(it) } } }
+                j.optJSONArray("places")?.let { a -> for (i in 0 until a.length()) places += a.getJSONArray(i).let { doubleArrayOf(it.getDouble(0), it.getDouble(1)) } }
+                placeNow = j.optInt("placeNow", -1)
             }
         } catch (e: Exception) {
             e.printStackTrace() // a broken file: start a fresh record rather than crash home
-            opens.clear(); plugs.clear(); charges.clear(); lastFront = null; start = 0L; synced = 0L
+            opens.clear(); plugs.clear(); charges.clear(); moments.clear(); places.clear(); chats.clear(); placeNow = -1; lastFront = null; start = 0L; synced = 0L
         }
         if (start == 0L) start = System.currentTimeMillis()
         loaded = true
@@ -119,6 +132,9 @@ object Suggestions {
             j.put("opens", o)
             j.put("plugs", JSONArray(plugs))
             j.put("charges", JSONArray(charges))
+            for ((name, from) in listOf("moments" to moments, "chats" to chats)) j.put(name, JSONObject().apply { for ((k, v) in from) put(k, JSONArray(v)) })
+            j.put("places", JSONArray(places.map { JSONArray(it.toList()) }))
+            j.put("placeNow", placeNow)
             j.put("never", JSONArray(never.toList()))
             j.put("leaveTop", leaveTop)
             j.put("skips", JSONArray(skips.map { JSONObject().put("pkg", it.pkg).put("why", it.why.name).put("days", it.days).put("centre", it.centre).put("from", it.from).put("to", it.to) }))
@@ -161,6 +177,9 @@ object Suggestions {
     private const val SCREEN_OFF = 16
     private const val LOCK_SHOWN = 17
     private const val LOCK_GONE = 18
+    private const val ITEM_OPENED = 8 // Event.SHORTCUT_INVOCATION: an app says which of its own chats or pages was opened
+    private val CALL = Regex("InCall|IncallUI|CallActivity|Voip|OngoingCall", RegexOption.IGNORE_CASE)
+    private var callSince = 0L // a call on the screen since then, 0 for none
 
     // usage events since the last read: each time an app comes to the front after another one is an open
     private fun sync(context: Context, now: Long) {
@@ -181,8 +200,19 @@ object Suggestions {
                 LOCK_SHOWN -> lockScreen = true
                 LOCK_GONE -> lockScreen = false
             }
+            if (e.eventType == ITEM_OPENED && android.os.Build.VERSION.SDK_INT >= 25) {
+                val p = e.packageName; val id = e.shortcutId
+                if (p != null && !id.isNullOrEmpty() && p !in never) note(chats, "$p\n$id", e.timeStamp)
+                continue
+            }
             if (e.eventType != resumed) continue
             val pkg = e.packageName ?: continue
+            val call = e.className?.substringAfterLast('.')?.let { CALL.containsMatchIn(it) } == true
+            if (call) { if (callSince == 0L) callSince = e.timeStamp }
+            else if (callSince != 0L) {
+                if (e.timeStamp - callSince in 10_000L..4 * 3_600_000L) note(moments, "c:", e.timeStamp)
+                callSince = 0L
+            }
             if (pkg != front) {
                 // gone again within seconds: a mistake, not a habit
                 front?.let { f -> if (frontSince > 0 && e.timeStamp - frontSince < GLANCE_MS) opens[f]?.remove(frontSince) }
@@ -197,6 +227,11 @@ object Suggestions {
         if (first < start) start = first
         synced = now
         lastFront = front
+    }
+
+    private fun note(into: HashMap<String, MutableList<Long>>, key: String, t: Long) {
+        val l = into.getOrPut(key) { mutableListOf() }
+        if (l.isEmpty() || t - l.last() > 5 * 60_000L) l.add(t)
     }
 
     private var homes: Set<String>? = null
@@ -228,6 +263,8 @@ object Suggestions {
         plugs.removeAll { now - it > KEEP_MS }
         rings.forgetBefore(now - 2 * 86_400_000L)
         charges.removeAll { now - it > KEEP_MS }
+        for (m in listOf(moments, chats)) { m.values.forEach { l -> l.removeAll { now - it > KEEP_MS } }; m.values.removeAll { it.isEmpty() } }
+        if (chats.size > 80) chats.entries.sortedBy { it.value.last() }.take(chats.size - 80).map { it.key }.forEach { chats.remove(it) }
     }
 
     // ---- choosing
@@ -269,15 +306,16 @@ object Suggestions {
                     val before = current
                     if (enabled(app)) {
                         val skip = excluded(app)
-                        val ranked = Habits.rank(learnedNow(now), opens, now) { rings.mayShow(it, now) }.filter { it.pkg in installed && it.pkg !in skip }
+                        seePlace(app, now)
+                        val ranked = Habits.rank(learnedNow(app, now), opens, now) { rings.mayShow(it, now) }.filter { it.pkg in installed && it.pkg !in skip }
                         val best = ranked.firstOrNull()
                         // the one about to show stays unless another fits clearly better
                         val same = ranked.firstOrNull { it.pkg == before?.pkg }
-                        pick = connectedPick(plugs, Habits.Why.HEADPHONES, now, installed, skip)
-                            ?: connectedPick(charges, Habits.Why.CHARGING, now, installed, skip)
+                        pick = triggers(now).firstNotNullOfOrNull { connectedPick(it, now, installed, skip) }
                             ?: if (same != null && best != null && best.score < same.score + 0.1) same else best
                     }
                     if (pick != null && pick?.pkg != before?.pkg) currentSince = now
+                    chat = pick?.let { p -> Habits.usualItem(opens[p.pkg].orEmpty(), chats.filterKeys { it.startsWith(p.pkg + "\n") }.mapKeys { it.key.substringAfter('\n') }, now) }
                     current = pick
                     lastRefresh = now
                     // coming home happens all day: the file is written now and then, usage events fill any gap
@@ -291,16 +329,17 @@ object Suggestions {
         }
     }
 
-    private fun learnedNow(now: Long): Habits.Learned {
+    private fun learnedNow(context: Context, now: Long): Habits.Learned {
         val l = learned
         // only days that are over count, so once a day is enough (or when you change something)
         if (l != null && today(learnedAt) == today(now)) return l
-        return study(now).also { learned = it; learnedAt = now }
+        return study(context, now).also { learned = it; learnedAt = now }
     }
 
     // the habits in the record, without the apps left out and the habits skipped, with what you taught, and with how well its
     // guesses of the last weeks came true
-    private fun study(now: Long): Habits.Learned {
+    private fun study(context: Context, now: Long): Habits.Learned {
+        events = try { readEvents(context, now) } catch (e: Exception) { e.printStackTrace(); emptyMap() }
         val from = studied(now)
         val l = Habits.judged(Habits.learn(from, now, start), Habits.trust(from, now, start, skips = skips))
         return Habits.withTold(Habits.without(l, skips), told)
@@ -334,20 +373,91 @@ object Suggestions {
         }
     }
 
-    // headphones or the charger went on in the last 10 minutes: the app you usually open next, until you open it
-    private fun connectedPick(times: List<Long>, why: Habits.Why, now: Long, installed: Set<String>, skip: Set<String>): Habits.Pick? {
-        val plug = times.lastOrNull() ?: return null
-        if (now - plug > PLUG_GLOW_MS) return null
-        val f = Habits.followers(opens, times, plug + 1).firstOrNull {
+    // something that may set an app off: when it happened, how soon the app follows, how long the ring may wait for you
+    private class Trigger(val why: Habits.Why, val about: String, val times: List<Long>, val window: Long, val glow: Long)
+
+    private fun triggers(now: Long): List<Trigger> {
+        val out = ArrayList<Trigger>()
+        for ((k, l) in moments) if (k.startsWith("d:")) out += Trigger(Habits.Why.DEVICE, k.substring(2), l, Habits.PLUG_FOLLOW_MS, PLUG_GLOW_MS)
+        out += Trigger(Habits.Why.HEADPHONES, "", plugs, Habits.PLUG_FOLLOW_MS, PLUG_GLOW_MS)
+        out += Trigger(Habits.Why.CHARGING, "", charges, Habits.PLUG_FOLLOW_MS, PLUG_GLOW_MS)
+        // from ten minutes before it starts to a quarter of an hour in; one event by name first, then anything in the calendar
+        for ((title, begins) in events.entries.sortedBy { it.key.isEmpty() }) out += Trigger(Habits.Why.EVENT, title, begins.map { it - 10 * 60_000L }, 25 * 60_000L, 25 * 60_000L)
+        for ((k, l) in moments) if (k.startsWith("p:")) out += Trigger(Habits.Why.PLACE, usualTime(l), l, 20 * 60_000L, 20 * 60_000L)
+        moments["c:"]?.let { out += Trigger(Habits.Why.CALL, "", it, 5 * 60_000L, 5 * 60_000L) }
+        return out
+    }
+
+    // "8:50 am": when you usually get there, which says which place is meant without a name for it
+    private fun usualTime(l: List<Long>): String {
+        val z = java.util.TimeZone.getDefault()
+        val m = l.map { (((it + z.getOffset(it)) / 60_000L) % 1440).toInt() }.sorted().let { it[it.size / 2] }
+        return Answers.clockText(m / 60, m % 60)
+    }
+
+    /** Events that came back five times or more in the last weeks, by title ("" = any event at all), with today's still to come. */
+    private fun readEvents(context: Context, now: Long): Map<String, List<Long>> {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) return emptyMap()
+        val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+            android.content.ContentUris.appendId(it, now - Habits.HISTORY_DAYS * 86_400_000L); android.content.ContentUris.appendId(it, now + 30 * 3_600_000L)
+        }.build()
+        val all = ArrayList<Pair<String, Long>>()
+        context.contentResolver.query(uri, arrayOf(android.provider.CalendarContract.Instances.TITLE, android.provider.CalendarContract.Instances.BEGIN),
+            "${android.provider.CalendarContract.Instances.ALL_DAY} = 0", null, null)?.use { c -> while (c.moveToNext()) all += c.getString(0).orEmpty().trim() to c.getLong(1) }
+        val sorted = all.sortedBy { it.second }
+        return (sorted.groupBy({ it.first }, { it.second }).filterKeys { it.isNotEmpty() } + ("" to sorted.map { it.second })).mapValues { it.value.distinct() }.filterValues { l -> l.count { it < now } >= 5 }
+    }
+
+    // with Learn by place on: are you somewhere else than the last time home was open? Only where Android already knows you are; nothing
+    // is switched on for it, and it is kept to about a kilometre
+    private fun seePlace(context: Context, now: Long) {
+        if (!Settings(context).getBoolean(Settings.KEY_LEARN_PLACES) || !Weather.hasLocation(context)) return
+        val l = Weather.lastLocation(context) ?: return
+        if (now - l.time > 30 * 60_000L) return
+        arrive(Math.round(l.latitude * 100) / 100.0, Math.round(l.longitude * 100) / 100.0, now)
+    }
+
+    internal fun arrive(lat: Double, lon: Double, now: Long) {
+        val far = FloatArray(1)
+        fun km(p: DoubleArray): Float { android.location.Location.distanceBetween(p[0], p[1], lat, lon, far); return far[0] / 1000f }
+        if (placeNow in places.indices && km(places[placeNow]) < PLACE_KM + 1f) return // still there: the rough location wanders a little
+        var i = places.indices.filter { km(places[it]) < PLACE_KM }.minByOrNull { km(places[it]) } ?: -1
+        if (i < 0) { if (places.size >= 12) { placeNow = -1; return }; places += doubleArrayOf(lat, lon); i = places.size - 1 }
+        val first = placeNow < 0 && moments.keys.none { it.startsWith("p:") }
+        placeNow = i
+        if (!first) note(moments, "p:$i", now)
+    }
+
+    /** Learn by place on or off (Your routine). Off forgets the places too. */
+    @JvmStatic
+    fun setLearnPlaces(context: Context, on: Boolean) {
+        Settings(context).save(Settings.KEY_LEARN_PLACES, on)
+        if (!on) change(context) { places.clear(); placeNow = -1; moments.keys.removeAll { it.startsWith("p:") } }
+    }
+
+    // it happened just now: the app you usually open next, until you open it
+    private fun connectedPick(on: Trigger, now: Long, installed: Set<String>, skip: Set<String>): Habits.Pick? {
+        val times = on.times; val why = on.why
+        val plug = times.lastOrNull { it <= now } ?: return null
+        if (now - plug > on.glow) return null
+        val f = Habits.followers(opens, times, plug + 1, on.window).firstOrNull {
             it.first in installed && it.first !in skip && (opens[it.first]?.none { t -> t >= plug } ?: true) &&
                 skips.none { s -> s.why == why && s.pkg == it.first }
         } ?: return null
-        return Habits.Pick(f.first, 1.0 + f.second, why, "${f.first}@$why").takeIf { p -> rings.mayShow(p, now) }
+        return Habits.Pick(f.first, 1.0 + f.second, why, "${f.first}@$why", about = on.about).takeIf { p -> rings.mayShow(p, now) }
     }
 
     /** Headphones (wired, USB or Bluetooth) were just connected. */
     @JvmStatic
     fun notePlug(context: Context) = noteConnected(context, plugs)
+
+    /** Something that plays sound was connected, by its own name ("Buds Pro", a car): each may have an app of its own. */
+    @JvmStatic
+    fun noteDevice(context: Context, name: String) {
+        if (name.isBlank() || !enabled(context)) return
+        val app = context.applicationContext; val t = System.currentTimeMillis()
+        io.execute { try { synchronized(lock) { ensureLoaded(app); note(moments, "d:" + name.trim().take(40), t); save(app) } } catch (e: Throwable) { e.printStackTrace() } }
+    }
 
     /** The charger was just connected. */
     @JvmStatic
@@ -370,10 +480,23 @@ object Suggestions {
     @JvmStatic
     fun coolingPackages(): Set<String> = cooling
 
+    /** An app that follows something other than the clock: [hits] of [all] times. */
+    class Triggered(val pkg: String, val why: Habits.Why, val about: String, val hits: Int, val all: Int)
+
+    private fun triggered(context: Context, installed: Set<String>, now: Long): List<Triggered> {
+        val skip = excluded(context)
+        val found = triggers(now).filter { it.why != Habits.Why.HEADPHONES && it.why != Habits.Why.CHARGING }.mapNotNull { t ->
+            val f = Habits.followers(opens, t.times, now, t.window).firstOrNull { c -> c.first in installed && c.first !in skip && skips.none { it.why == t.why && it.pkg == c.first } } ?: return@mapNotNull null
+            val past = t.times.count { it < now - t.window }
+            Triggered(f.first, t.why, t.about, Math.round(f.second * past).toInt(), past)
+        }
+        return found.filter { t -> t.why != Habits.Why.EVENT || t.about.isNotEmpty() || found.none { it.why == t.why && it.pkg == t.pkg && it.about.isNotEmpty() } }
+    }
+
     /** Everything the Your routine page shows. [left] = habits found in apps that never glow, by package, with why not. */
     class Routine(val learned: Habits.Learned, val left: List<Pair<Habits.Slot, Int>>, val days: Int, val opens: Int, val now: String?,
                   val headphones: Triple<String, Int, Int>? = null, val charger: Triple<String, Int, Int>? = null, val never: Set<String> = emptySet(),
-                  val skips: List<Habits.Skip> = emptyList(), val leaveTop: Boolean = false, val top: Set<String> = emptySet())
+                  val skips: List<Habits.Skip> = emptyList(), val leaveTop: Boolean = false, val top: Set<String> = emptySet(), val triggered: List<Triggered> = emptyList())
 
     @JvmStatic
     fun routine(context: Context, installed: Set<String>): Routine {
@@ -391,7 +514,7 @@ object Suggestions {
                 }
             }
             Routine(shown, left, ((System.currentTimeMillis() - start) / 86_400_000L).toInt(), opens.values.sumOf { it.size }, current?.pkg,
-                headphonesHabit(context, installed), chargerHabit(context, installed), never.toSet(), skips.toList(), leaveTop, top(System.currentTimeMillis()))
+                headphonesHabit(context, installed), chargerHabit(context, installed), never.toSet(), skips.toList(), leaveTop, top(System.currentTimeMillis()), triggered(context, installed, System.currentTimeMillis()))
         }
     }
 
@@ -438,6 +561,7 @@ object Suggestions {
         never.clear()
         never += pkgs
         opens.keys.removeAll(pkgs)
+        chats.keys.removeAll { it.substringBefore('\n') in pkgs }
         told.removeAll { it.pkg in pkgs }
         skips.removeAll { it.pkg in pkgs }
         if (current?.pkg in pkgs) current = null
@@ -477,8 +601,22 @@ object Suggestions {
             Habits.Why.HEADPHONES -> nickrout.lenslauncher.R.string.why_headphones
             Habits.Why.CHARGING -> nickrout.lenslauncher.R.string.why_charging
             Habits.Why.AFTER -> nickrout.lenslauncher.R.string.why_after
+            Habits.Why.DEVICE -> return context.getString(nickrout.lenslauncher.R.string.why_device, p.about)
+            Habits.Why.EVENT -> return if (p.about.isEmpty()) context.getString(nickrout.lenslauncher.R.string.why_event_any) else context.getString(nickrout.lenslauncher.R.string.why_event, p.about.take(24))
+            Habits.Why.CALL -> nickrout.lenslauncher.R.string.why_call
+            Habits.Why.PLACE -> nickrout.lenslauncher.R.string.why_place
+            Habits.Why.MISSED -> nickrout.lenslauncher.R.string.why_missed
         })
     }
+
+    @Volatile private var chat: String? = null
+
+    /** The chat (or page) inside [currentPackage] you usually open around now: the app's own name for it, or null. */
+    @JvmStatic
+    fun currentChat(): String? = if (current == null) null else chat
+
+    /** A copy of the record and when it began, for what else can be read from it (util/Notices.kt). */
+    fun record(context: Context): Pair<Map<String, List<Long>>, Long> = synchronized(lock) { ensureLoaded(context); opens.mapValues { it.value.toList() } to start }
 
     /** What it has learned, for Settings: only what could really glow (favourites and the rest are left out). */
     @JvmStatic
@@ -489,7 +627,7 @@ object Suggestions {
         prune(now)
         val skip = excluded(context)
         fun fits(p: String) = p in installed && p !in skip
-        val l = study(now)
+        val l = study(context, now)
         learned = l
         learnedAt = now
         l.with(l.slots.filter { fits(it.pkg) }, l.follows.filter { fits(it.pkg) },
@@ -514,6 +652,28 @@ object Suggestions {
         Triple(f.first, Math.round(f.second * past).toInt(), past)
     }
 
+    /** While it is still learning: which day of [Habits.MIN_RECORD_DAYS] today is, and when the first ring can come. */
+    class Learning(@JvmField val day: Int, @JvmField val firstAt: Long)
+
+    // days as habits count them, from 4 am; null once it knows enough
+    internal fun learningOn(start: Long, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Learning? {
+        fun day(t: Long) = (t + zone.getOffset(t) - 4 * 3_600_000L).floorDiv(86_400_000L)
+        val gone = (day(now) - day(start)).toInt()
+        if (start <= 0L || gone >= Habits.MIN_RECORD_DAYS) return null
+        val first = (day(start) + Habits.MIN_RECORD_DAYS) * 86_400_000L + 4 * 3_600_000L
+        return Learning((gone + 1).coerceAtMost(Habits.MIN_RECORD_DAYS), first - zone.getOffset(first))
+    }
+
+    /** Handed over on the main thread: null when it is not learning (switched off, no access, or it knows enough). */
+    @JvmStatic
+    fun learning(context: Context, then: (Learning?) -> Unit) {
+        val app = context.applicationContext
+        io.execute {
+            val l = try { if (!enabled(app)) null else synchronized(lock) { ensureLoaded(app); learningOn(start, System.currentTimeMillis()) } } catch (e: Exception) { null }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { then(l) }
+        }
+    }
+
     /** Days of record so far. */
     @JvmStatic
     fun recordDays(context: Context): Int = synchronized(lock) {
@@ -528,7 +688,7 @@ object Suggestions {
         val app = context.applicationContext
         io.execute {
             try { synchronized(lock) {
-                opens.clear(); plugs.clear(); charges.clear(); told.clear(); skips.clear(); rings.all.clear(); lastFront = null; learned = null
+                opens.clear(); plugs.clear(); charges.clear(); moments.clear(); places.clear(); chats.clear(); placeNow = -1; AppWords.forget(app); told.clear(); skips.clear(); rings.all.clear(); lastFront = null; learned = null
                 start = System.currentTimeMillis(); synced = start; current = null
                 loaded = true
                 save(app) // the apps you left out stay left out

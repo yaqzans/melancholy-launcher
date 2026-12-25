@@ -31,6 +31,13 @@ object SettingsPlace {
         prefs(c).edit().putString("words_$key", (words + yourWords(c, key)).take(12).joinToString(" ")).apply() // the newest 12
     }
 
+    /** The rarely used settings under "More" in a section: folded away unless opened. */
+    @JvmStatic
+    fun moreOpen(c: Context, section: String): Boolean = prefs(c).getBoolean("more_$section", false)
+
+    @JvmStatic
+    fun saveMoreOpen(c: Context, section: String, open: Boolean) = prefs(c).edit().putBoolean("more_$section", open).apply()
+
     /** The picture of home at the top: shown unless folded away. */
     @JvmStatic
     fun pictureOpen(c: Context): Boolean = prefs(c).getBoolean("picture", true)

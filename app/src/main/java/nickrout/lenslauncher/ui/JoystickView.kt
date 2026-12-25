@@ -52,6 +52,31 @@ class JoystickView @JvmOverloads constructor(
     /** Lens pixels moved per thumb pixel (Settings > Joystick speed). */
     var gain = 3.0f
 
+    /** Quick touches: a tap, and flicks to an app (util/Flick.kt). Home and the try-out listen; without a listener nothing changes. */
+    interface Quick {
+        /** Your thumb's limits while flicking is on, null while it is off. */
+        fun thumb(): nickrout.lenslauncher.util.Flick.Thumb?
+        fun leftHanded(): Boolean
+        /** False while something else has the screen (adjusting, an open box): then every touch aims. */
+        fun ready(): Boolean
+        /** [what]: a direction (0 to 2), Flick.TAP, Flick.UNCLEAR or, when it was aiming, Flick.AIM. [angle] and [ms] are for the try-out. */
+        fun onTouch(what: Int, angle: Float, ms: Long)
+        fun onDown() {}
+        fun onAiming() {}
+    }
+    var quick: Quick? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var downT = 0L
+    private var path = 0f
+    private var furthest = 0f
+    private var aiming = false
+
+    private fun trace(x: Float, y: Float, fromX: Float, fromY: Float) {
+        path += hypot(x - fromX, y - fromY) / d
+        furthest = maxOf(furthest, hypot(x - downX, y - downY) / d)
+    }
+
     /** True while the thumb is on the joystick (HomeActivity keeps it visible then). */
     var isActive = false
         private set
@@ -113,6 +138,12 @@ class JoystickView @JvmOverloads constructor(
     private var lastX = 0f
     private var lastY = 0f
     private var lastT = 0L
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // near the edge of the screen: a move that starts on the joystick is for the joystick, not Android's Back swipe
+        if (changed && android.os.Build.VERSION.SDK_INT >= 29) systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, r - l, b - t))
+    }
 
     init {
         // the knob's shadow needs software drawing only before Android 9; after that the GPU draws it, so every
@@ -183,6 +214,9 @@ class JoystickView @JvmOverloads constructor(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 isActive = true
+                downX = event.rawX; downY = event.rawY; downT = event.eventTime
+                path = 0f; furthest = 0f; aiming = false
+                quick?.onDown()
                 lastX = event.rawX
                 lastY = event.rawY
                 lastT = event.eventTime
@@ -195,6 +229,11 @@ class JoystickView @JvmOverloads constructor(
                 // pointer acceleration, like a mouse: slow thumb moves are precise, quick ones travel further
                 val rx = event.rawX - lastX
                 val ry = event.rawY - lastY
+                trace(event.rawX, event.rawY, lastX, lastY)
+                if (!aiming && event.eventTime - downT > nickrout.lenslauncher.util.Flick.TAP_MS && furthest > nickrout.lenslauncher.util.Flick.TAP_DP) {
+                    aiming = true
+                    quick?.onAiming()
+                }
                 val dt = (event.eventTime - lastT).coerceAtLeast(1L).toFloat()
                 val speed = hypot(rx, ry) / d / dt // dp per ms
                 val g = gain * accel(speed)
@@ -208,12 +247,23 @@ class JoystickView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                trace(event.rawX, event.rawY, lastX, lastY)
                 finish()
-                lens.joystickEnd()
+                val q = quick?.takeIf { it.ready() }
+                if (q == null) quick?.onAiming() // a box opened under the thumb, say: the icons round the joystick go
+                val ms = event.eventTime - downT
+                val dx = (event.rawX - downX) / d
+                val dy = (event.rawY - downY) / d
+                val left = q?.leftHanded() ?: false
+                val what = if (q == null) nickrout.lenslauncher.util.Flick.AIM
+                    else nickrout.lenslauncher.util.Flick.read(ms, path, furthest, dx, dy, left, q.thumb())
+                if (what == nickrout.lenslauncher.util.Flick.AIM) lens.joystickEnd() else lens.joystickLeave()
+                q?.onTouch(what, nickrout.lenslauncher.util.Flick.angle(dx, dy, left), ms)
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 finish()
+                quick?.onAiming()
                 lens.resetLens()
                 return true
             }

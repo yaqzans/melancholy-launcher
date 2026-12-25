@@ -5,7 +5,7 @@
 <p align="center">A quiet Android home screen made for one thumb.<br>
 Every app on one screen, a magnifier to pick them, and nothing you did not ask for.</p>
 
-<p align="center"><a href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk"><b>Download the app (APK, 6 MB)</b></a><br>
+<p align="center"><a href="https://github.com/yaqzans/melancholy-launcher/releases/latest/download/Melancholy.apk"><b>Download the app (APK, 4 MB)</b></a><br>
 Android 5 or newer. The download starts straight away.<br>
 <a href="https://yaqzans.github.io/melancholy-launcher/">See the website</a></p>
 
@@ -26,7 +26,27 @@ Android 5 or newer. The download starts straight away.<br>
 </p>
 
 
-## New in 3.2.4: it learns your routine
+## New in 3.2.5: say it, flick it, or tap it
+
+<p align="center">
+<img src="screenshots/ask.png" width="200" alt="Type limit instagram 30 min in the app list and one tap does it">
+<img src="screenshots/flick.png" width="200" alt="Three apps round the joystick: flick towards one and it opens">
+<img src="screenshots/tap.png" width="200" alt="Tap the joystick in the picture of your home and its settings come up">
+<img src="screenshots/looks.png" width="200" alt="Three ready-made looks on your own home screen">
+</p>
+
+- **Say it.** Type "limit instagram 30 min", "hide facebook" or "undo" in either search. One row says what a tap will do, and
+  Undo takes it back. The app list also answers 12*7, 5 km in miles and timer 10 min, and finds apps by what they are for.
+- **Flick it.** Three apps of your choice, three directions. Flick the joystick and one opens, without looking. Tap it for the
+  app you were in before.
+- **Tap it.** Settings shows your home. Tap the clock, a ring or the joystick there, and its settings come up.
+- **Much lighter.** A hidden animation that ran all the time home was open is gone, the magnifier no longer piles up memory, and
+  the download went from 6 to 4 MB.
+
+No language model and no internet behind the search: fixed rules, on your phone.
+[Read everything that changed](https://github.com/yaqzans/melancholy-launcher/releases/tag/v3.2.5).
+
+## Since 3.2.4: it learns your routine
 
 <p align="center">
 <img src="screenshots/suggestion.png" width="200" alt="A green ring on the app you usually open around now">
@@ -40,7 +60,10 @@ shows up on the app for a few seconds, then goes. It learns this on your phone, 
 guesses, and stops for the apps it gets wrong. Everything it found is listed in **Your routine**, where you can confirm,
 skip, teach or leave apps out.
 
-Also new: live previews of every look in Settings, your own photos as wallpaper tried on home first, search in plain
+From 3.2.5 it also notices headphones or a car by name, an event that keeps coming back, a call that ended and, only if you switch it
+on, coming to a place. Each has to show a habit of yours before it rings.
+
+Also from 3.2.4: live previews of every look in Settings, your own photos as wallpaper tried on home first, search in plain
 words, a page with every permission, and a quiet note when a new version is out.
 [Read everything that changed](https://github.com/yaqzans/melancholy-launcher/releases/tag/v3.2.4).
 
@@ -85,8 +108,12 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Joystick in the corner, with pointer acceleration (slow is precise, fast travels far) and a crosshair that shows
   exactly where you are. Five looks (hairline, classic, thin ring, a small dot, or nothing at all) that work the
   same as separate controls and in the split bar, three speeds, and an optional magnetic cursor.
-- Gesture line: swipe left for the app list, right for widgets, down for notifications, up past the line to lock.
+- Gesture line: pull left for the app list, right for widgets, down for notifications, up past the line to lock. The screens
+  follow your thumb, so push back if you change your mind.
 - Split bar or separate controls, left-handed mode, each part on or off.
+- Flick to open, if you want it (off until you set it up): any three apps, one in each direction, with a try-out that fits it to
+  your own thumb. Slower than a flick is the crosshair, and anything unclear opens nothing.
+- Tap the joystick for the app you were in before. Between two icons it opens the one you use more.
 - Switch hands without opening Settings: double tap the empty space left of the clock and the bar flips over.
 
 **Home**
@@ -100,6 +127,7 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Suggestions, if you want them: a green ring on the app you usually open around now, for a few seconds. It learns times,
   days of the week, what you open first and what comes after what. It needs Usage access and about two weeks.
 - Your own photo as wallpaper: see it behind your real home screen, drag and pinch it until it fits, then set it.
+- Read a message without opening it, if you want it: rest the magnifier on an app with a dot and its newest message shows.
 - Focus hours: during the hours you set, your chosen apps stop at a pause before they open. How strict is up to you:
   Soft (hold 3 seconds to open anyway), Firm (a longer hold each time, and their notifications wait until focus ends)
   or Strict (they need a 4 digit code). Breaks of 5 to 20 minutes, with a nudge to spend them away from the screen,
@@ -108,7 +136,9 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Light or dark, an accent colour, original or monochrome icons.
 
 **App list**
-- Search that forgives typos, and can open the only match by itself.
+- Search that forgives typos, and can open the only match by itself. It finds apps by what they are for ("taxi", "music"), does
+  sums, units, timers and alarms, and puts what you opened for a search first the next time.
+- Ask for something in plain words, here or in Settings: hide or limit an app, pause it in focus hours, put it on a flick, undo.
 - New apps (installed in the last day), recent apps and favourites on top, then A to Z with a letter strip.
 - Hold any app: its shortcuts, add to favourites, hide from home, app info, uninstall.
 
@@ -120,9 +150,12 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 **Settings**
 - Three tabs: Home (what you see), Controls (how you reach apps), Apps (hide, favourites, sort).
 - Search in your own words ("make icons bigger", "stop buzzing") finds the setting, shows what it is set to and jumps to it.
-- Every look shows on a live picture of your own home screen before you pick it.
+- Three ready-made looks (Quiet, Everyday, Everything) on your own home screen; your own mix is kept.
+- Every look shows on a live picture of your own home screen before you pick it. Tap a part of the picture to change that part.
+- A switch can be flipped right in a search result, and the last changes can be undone.
+- Your speed: how long you take from touch to app, and how often it was the wrong one. Stays on the phone, never which app.
 - All permissions on one page, to allow or take back.
-- Back up and restore. A short first-run tour, which you can see again from Settings.
+- Back up and restore. A first-run tour with moving pictures and a look to start from, which you can see again from Settings.
 
 
 <p align="center">
@@ -134,7 +167,7 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 
 ## Privacy and permissions
 
-Nothing is collected. What it learns about your routine stays on your phone. The internet is used for two things only:
+Nothing is collected. What it learns about your routine, what you search for, and places if you switch that on, stay on your phone. The internet is used for two things only:
 
 - **Weather**, if you turn it on: your **rough** location (rounded to about 1 km) is sent to
   [Open-Meteo](https://open-meteo.com), a free weather service with no account.
@@ -146,10 +179,10 @@ Each permission is optional and only asked for when you switch on the feature th
 | Permission | Used for |
 |---|---|
 | Usage access | Suggestions, usage rings from your phone's screen time, time limits and the Today card |
-| Notification access | Dots on apps with notifications waiting, and holding back focus apps' notifications until focus ends (Firm and Strict). Nothing is read aloud or stored |
+| Notification access | Dots on apps with notifications waiting, and holding back focus apps' notifications until focus ends (Firm and Strict). What a message says is read only while Read a message without opening it is on, and never saved or sent |
 | Accessibility | Lets the gesture line lock the phone and open notifications, and (Firm, Strict and time limits) notices which app comes to the front so the pause can catch it. It reads nothing on screen |
-| Calendar | Your next event under the date, and the calendar card |
-| Rough location | The weather beside the date |
+| Calendar | Your next event under the date, the calendar card, and habits around your events (read on the phone, not stored) |
+| Rough location | The weather beside the date. Learn by place, if you switch it on, keeps about 1 km on your phone and sends nothing |
 | Query all packages | Every launcher needs it to list your apps |
 
 ## Design

@@ -193,6 +193,12 @@
         android:orientation="horizontal"
         android:visibility="gone"/>
 
+    <!-- Flick to open: the three apps round the joystick, while the thumb is learning them -->
+    <nickrout.lenslauncher.ui.FlickHints
+        android:id="@+id/flick_hints"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"/>
+
     <!-- Gesture pad (roadmap step 9): next to the joystick. Margins set in code (left-hand mode swaps sides). -->
     <nickrout.lenslauncher.ui.GesturePadView
         android:id="@+id/pad_home"

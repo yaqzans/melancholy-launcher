@@ -39,6 +39,12 @@ class GesturePadView @JvmOverloads constructor(
         /** Called on release when an armed action should run. */
         fun onGesture(action: Action)
 
+        /** The app list or the widgets follow the thumb: [pulled] pixels so far. */
+        fun onPull(action: Action, pulled: Float) {}
+
+        /** Let go at [pulled] pixels, moving at [speed] pixels a second (positive = still pulling). */
+        fun onPullEnd(action: Action, pulled: Float, speed: Float) {}
+
         /** Swipe left, then keep holding: open the app list ready to type. */
         fun onAppListHold() {}
     }
@@ -112,6 +118,8 @@ class GesturePadView @JvmOverloads constructor(
             start()
         }
     }
+    private var velocity: android.view.VelocityTracker? = null
+    private fun pulled(a: Action, dx: Float) = ((if (a == Action.APP_LIST) -dx else dx) - directionLock).coerceAtLeast(0f) // from where it starts, no jump
     private var downX = 0f
     private var downY = 0f
     private var curX = 0f
@@ -200,6 +208,8 @@ class GesturePadView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                velocity?.recycle()
+                velocity = android.view.VelocityTracker.obtain().also { it.addMovement(event) }
                 downX = event.x
                 downY = event.y
                 curX = downX
@@ -207,12 +217,15 @@ class GesturePadView @JvmOverloads constructor(
                 tracking = true
                 action = null
                 armed = false
+                downAt = event.eventTime
+                holdPossible = false
                 parent?.requestDisallowInterceptTouchEvent(true)
                 invalidate()
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!tracking) return true
+                velocity?.addMovement(event)
                 curX = event.x
                 curY = event.y
                 val dx = curX - downX
@@ -236,8 +249,10 @@ class GesturePadView @JvmOverloads constructor(
                     if (nowArmed && !armed && hapticsEnabled) {
                         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     }
+                    if (nowArmed && !armed && distance < 2.2f * armDistance) holdPossible = event.eventTime - downAt <= 160L
                     armed = nowArmed
-                    if (a == Action.APP_LIST && armed) scheduleHold(event.x, event.y) else cancelHold()
+                    if (a == Action.APP_LIST || a == Action.WIDGETS) listener?.onPull(a, pulled(a, dx))
+                    if (a == Action.APP_LIST && armed && holdPossible) scheduleHold(event.x, event.y) else cancelHold()
                 }
                 listener?.onGestureProgress(action, armed)
                 invalidate()
@@ -246,12 +261,21 @@ class GesturePadView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 val a = action
                 val fire = tracking && armed && a != null
+                val was = tracking
+                velocity?.addMovement(event)
+                velocity?.computeCurrentVelocity(1000)
+                val vx = velocity?.xVelocity ?: 0f
+                val far = event.x - downX
                 reset()
-                if (fire && a != null) listener?.onGesture(a)
+                if (was && (a == Action.APP_LIST || a == Action.WIDGETS)) listener?.onPullEnd(a, pulled(a, far), if (a == Action.APP_LIST) -vx else vx)
+                else if (fire && a != null) listener?.onGesture(a)
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                val a = action
+                val was = tracking
                 reset()
+                if (was && (a == Action.APP_LIST || a == Action.WIDGETS)) listener?.onPullEnd(a, 0f, -1f)
                 return true
             }
         }
@@ -260,6 +284,11 @@ class GesturePadView @JvmOverloads constructor(
 
     // hold detection: armed on "app list" and the thumb rests for a moment
     private val holdMs = 450L
+    private var downAt = 0L
+
+    /** A quick pull that then rests is asking for the search. A slow one is having a look: never throw the keyboard at it. */
+    var holdPossible = false
+        private set
     private var holdX = 0f
     private var holdY = 0f
     private var holdPending = false

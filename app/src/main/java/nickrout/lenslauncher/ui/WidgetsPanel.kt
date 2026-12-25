@@ -7,8 +7,8 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.os.Bundle
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -20,75 +20,70 @@ import androidx.appcompat.widget.PopupMenu
 import nickrout.lenslauncher.R
 
 /**
- * Widgets panel (P3). Opened by swiping right on the gesture pad; slides in from the left.
+ * Widgets panel (P3). Comes out from the left with the thumb on the gesture pad (HomePanels), as part of home.
  * Hosts real Android widgets (dual clock, calendar, anything) in one scrolling column.
  * "+ Add widget" opens Android's widget picker. The "⋯" above each widget: taller, shorter, move, remove.
  */
-class WidgetsActivity : AppCompatActivity() {
+class WidgetsPanel(private val home: AppCompatActivity, private val context: Context, private val leave: LeavePanel) : HomePanel {
 
-    private lateinit var host: AppWidgetHost
-    private lateinit var manager: AppWidgetManager
-    private lateinit var column: LinearLayout
-    private lateinit var empty: TextView
-    private var pendingId = -1
+    override val view: View = LayoutInflater.from(context).inflate(R.layout.activity_widgets, null, false)
+    private val manager = AppWidgetManager.getInstance(home)
+    private val host = object : AppWidgetHost(home.applicationContext, HOST_ID) {
+        // every app widget can be held for its menu (resize, move, remove)
+        override fun onCreateView(context: Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo?) = HoldableWidgetHostView(context)
+    }
+    private val column: LinearLayout = view.findViewById(R.id.widgets_column)
+    private val empty: TextView = view.findViewById(R.id.widgets_empty)
+    private var listening = false
+    private var shown: List<Int>? = null // the widgets whose views are here now
+    var pendingId = -1
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        // panels follow Settings > Night mode (dark by default), like the settings screens
-        delegate.localNightMode = nickrout.lenslauncher.util.Settings(this).nightMode
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_widgets)
-        manager = AppWidgetManager.getInstance(this)
-        host = object : AppWidgetHost(applicationContext, HOST_ID) {
-            // every app widget can be held for its menu (resize, move, remove)
-            override fun onCreateView(context: android.content.Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo?) =
-                HoldableWidgetHostView(context)
-        }
-        column = findViewById(R.id.widgets_column)
-        empty = findViewById(R.id.widgets_empty)
-        findViewById<View>(R.id.widgets_add).setOnClickListener { addSomething(it) }
-        findViewById<View>(R.id.widgets_add_top).setOnClickListener { addSomething(it) }
-        holdToRemove(findViewById(R.id.today_card), nickrout.lenslauncher.util.Settings.KEY_TODAY_CARD)
-        holdToRemove(findViewById(R.id.calendar_card), nickrout.lenslauncher.util.Settings.KEY_CALENDAR_CARD)
-        val root = findViewById<View>(R.id.widgets_root)
-        PullToClose.attach(root as androidx.core.widget.NestedScrollView, root) {
-            root.animate().translationY(root.height.toFloat()).alpha(0f).setDuration(180).withEndAction {
-                super.finish()
-                overridePendingTransition(R.anim.home_return, 0)
-            }.start()
-        }
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
-            override fun handleOnBackProgressed(backEvent: androidx.activity.BackEventCompat) {
-                root.translationX = -backEvent.progress * root.width * 0.25f // back towards the left
-                root.alpha = 1f - backEvent.progress * 0.3f
-            }
-
-            override fun handleOnBackCancelled() {
-                root.animate().translationX(0f).alpha(1f).setDuration(180).start()
-            }
-
-            override fun handleOnBackPressed() = finish()
-        })
-        pendingId = savedInstanceState?.getInt(KEY_PENDING, -1) ?: -1
-        render()
+    init {
+        view.findViewById<View>(R.id.widgets_add).setOnClickListener { addSomething(it) }
+        view.findViewById<View>(R.id.widgets_add_top).setOnClickListener { addSomething(it) }
+        holdToRemove(view.findViewById(R.id.today_card), nickrout.lenslauncher.util.Settings.KEY_TODAY_CARD)
+        holdToRemove(view.findViewById(R.id.calendar_card), nickrout.lenslauncher.util.Settings.KEY_CALENDAR_CARD)
+        val scroll = view as androidx.core.widget.NestedScrollView
+        PullToClose.attach(scroll, view) { leave.down() }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // back from Android's permission screens: show the cards as they are now
-        TodayCard.load(this, findViewById(R.id.today_card))
-        CalendarCard.load(this, findViewById(R.id.calendar_card))
+    override fun opening() {
+        if (!listening) {
+            listening = true
+            try { host.startListening() } catch (e: Exception) { e.printStackTrace() }
+        }
+        if (shown != WidgetStore.ids(home)) render()
+        // also back from Android's permission screens: the cards as they are now
+        TodayCard.load(home, view.findViewById(R.id.today_card))
+        CalendarCard.load(home, view.findViewById(R.id.calendar_card))
+    }
+
+    override fun opened(search: Boolean) = Unit
+
+    override fun closed() {
+        stop()
+        view.translationY = 0f
+        view.alpha = 1f
+        (view as androidx.core.widget.NestedScrollView).scrollTo(0, 0)
+    }
+
+    /** Off the screen: no widget updates. */
+    fun stop() {
+        if (!listening) return
+        listening = false
+        try { host.stopListening() } catch (e: Exception) { e.printStackTrace() }
     }
 
     // ---- the built-in cards: hold to remove; the + brings them back
 
     private fun holdToRemove(card: View, key: String) {
         card.setOnLongClickListener { v ->
-            val menu = PopupMenu(this, v)
+            val menu = PopupMenu(context, v)
             menu.menu.add(0, 1, 0, R.string.card_remove)
             menu.setOnMenuItemClickListener {
-                nickrout.lenslauncher.util.Settings(this).save(key, false)
+                nickrout.lenslauncher.util.Settings(home).save(key, false)
                 v.animate().alpha(0f).setDuration(160).withEndAction { v.visibility = View.GONE; v.alpha = 1f }.start()
-                android.widget.Toast.makeText(this, R.string.card_removed, android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(home, R.string.card_removed, android.widget.Toast.LENGTH_SHORT).show()
                 true
             }
             menu.show()
@@ -97,21 +92,21 @@ class WidgetsActivity : AppCompatActivity() {
     }
 
     private fun addSomething(anchor: View) {
-        val s = nickrout.lenslauncher.util.Settings(this)
+        val s = nickrout.lenslauncher.util.Settings(home)
         val todayOff = !s.getBoolean(nickrout.lenslauncher.util.Settings.KEY_TODAY_CARD)
         val calendarOff = !s.getBoolean(nickrout.lenslauncher.util.Settings.KEY_CALENDAR_CARD)
         if (!todayOff && !calendarOff) {
             pickWidget()
             return
         }
-        val menu = PopupMenu(this, anchor)
+        val menu = PopupMenu(context, anchor)
         if (todayOff) menu.menu.add(0, 1, 0, R.string.widgets_add_today)
         if (calendarOff) menu.menu.add(0, 2, 1, R.string.widgets_add_calendar)
         menu.menu.add(0, 3, 2, R.string.widgets_add_app)
         menu.setOnMenuItemClickListener {
             when (it.itemId) {
-                1 -> { s.save(nickrout.lenslauncher.util.Settings.KEY_TODAY_CARD, true); TodayCard.load(this, findViewById(R.id.today_card)) }
-                2 -> { s.save(nickrout.lenslauncher.util.Settings.KEY_CALENDAR_CARD, true); CalendarCard.load(this, findViewById(R.id.calendar_card)) }
+                1 -> { s.save(nickrout.lenslauncher.util.Settings.KEY_TODAY_CARD, true); TodayCard.load(home, view.findViewById(R.id.today_card)) }
+                2 -> { s.save(nickrout.lenslauncher.util.Settings.KEY_CALENDAR_CARD, true); CalendarCard.load(home, view.findViewById(R.id.calendar_card)) }
                 else -> pickWidget()
             }
             true
@@ -119,24 +114,8 @@ class WidgetsActivity : AppCompatActivity() {
         menu.show()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == CalendarCard.REQUEST_CALENDAR) CalendarCard.load(this, findViewById(R.id.calendar_card))
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putInt(KEY_PENDING, pendingId)
-    }
-
-    override fun onStart() {
-        super.onStart()
-        host.startListening()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        try { host.stopListening() } catch (e: Exception) { e.printStackTrace() }
+    fun onPermission(requestCode: Int) {
+        if (requestCode == CalendarCard.REQUEST_CALENDAR) CalendarCard.load(home, view.findViewById(R.id.calendar_card))
     }
 
     // ---- adding
@@ -146,14 +125,17 @@ class WidgetsActivity : AppCompatActivity() {
         pendingId = host.allocateAppWidgetId()
         val pick = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingId)
-        @Suppress("DEPRECATION")
-        startActivityForResult(pick, REQ_PICK)
+        try {
+            @Suppress("DEPRECATION")
+            home.startActivityForResult(pick, REQ_PICK)
+        } catch (e: Exception) { // no picker on this phone
+            host.deleteAppWidgetId(pendingId)
+            pendingId = -1
+        }
     }
 
-    @Deprecated("startActivityForResult is enough here")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        @Suppress("DEPRECATION")
-        super.onActivityResult(requestCode, resultCode, data)
+    fun onResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQ_PICK && requestCode != REQ_BIND && requestCode != REQ_CONFIGURE) return
         val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingId) ?: pendingId
         if (resultCode != Activity.RESULT_OK || id == -1) {
             if (id != -1) host.deleteAppWidgetId(id) // cancelled: free the slot
@@ -173,12 +155,12 @@ class WidgetsActivity : AppCompatActivity() {
             val bind = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             @Suppress("DEPRECATION")
-            startActivityForResult(bind, REQ_BIND)
+            home.startActivityForResult(bind, REQ_BIND)
             return
         }
         if (info.configure != null) {
             try {
-                host.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIGURE, null)
+                host.startAppWidgetConfigureActivityForResult(home, id, 0, REQ_CONFIGURE, null)
                 return
             } catch (e: Exception) {
                 e.printStackTrace() // some configure screens refuse to start; add the widget as it is
@@ -188,7 +170,7 @@ class WidgetsActivity : AppCompatActivity() {
     }
 
     private fun add(id: Int) {
-        WidgetStore.add(this, id)
+        WidgetStore.add(home, id)
         pendingId = -1
         render()
     }
@@ -197,47 +179,48 @@ class WidgetsActivity : AppCompatActivity() {
 
     private fun render() {
         column.removeAllViews()
-        val ids = WidgetStore.ids(this)
+        val ids = WidgetStore.ids(home)
+        shown = ids
         empty.visibility = if (ids.isEmpty()) View.VISIBLE else View.GONE
-        val d = resources.displayMetrics.density
+        val d = context.resources.displayMetrics.density
         for (id in ids) {
             // null also happens briefly while the widget's app updates or after boot: skip, never delete here
             val info: AppWidgetProviderInfo = manager.getAppWidgetInfo(id) ?: continue
             // small handle row: app name + "⋯" menu
-            val handle = LinearLayout(this).apply {
+            val handle = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding((4 * d).toInt(), (14 * d).toInt(), 0, (6 * d).toInt())
             }
-            handle.addView(TextView(this).apply {
-                text = info.loadLabel(packageManager)
-                setTextColor(ContextCompat.getColor(this@WidgetsActivity, R.color.panelMute))
+            handle.addView(TextView(context).apply {
+                text = info.loadLabel(home.packageManager)
+                setTextColor(ContextCompat.getColor(context, R.color.panelMute))
                 textSize = 12f
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
-            handle.addView(TextView(this).apply {
+            handle.addView(TextView(context).apply {
                 text = "⋯"
-                setTextColor(ContextCompat.getColor(this@WidgetsActivity, R.color.panelMute))
+                setTextColor(ContextCompat.getColor(context, R.color.panelMute))
                 textSize = 20f
                 setPadding((14 * d).toInt(), 0, (10 * d).toInt(), 0)
-                contentDescription = getString(R.string.widgets_options)
+                contentDescription = context.getString(R.string.widgets_options)
                 setOnClickListener { showMenu(id, it) }
             })
             column.addView(handle)
 
-            val heightDp = WidgetStore.height(this, id, defaultHeightDp(info))
-            val view = host.createView(applicationContext, id, info).apply {
+            val heightDp = WidgetStore.height(home, id, defaultHeightDp(info))
+            val view = host.createView(home.applicationContext, id, info).apply {
                 setAppWidget(id, info)
             }
             (view as? HoldableWidgetHostView)?.onHold = { showMenu(id, view) }
-            val frame = FrameLayout(this).apply {
-                background = AppCompatResources.getDrawable(this@WidgetsActivity, R.drawable.widget_frame_bg)
+            val frame = FrameLayout(context).apply {
+                background = AppCompatResources.getDrawable(context, R.drawable.widget_frame_bg)
                 clipToOutline = true
                 addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
             column.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (heightDp * d).toInt()))
             // tell the widget its size so it can pick a layout
-            val widthDp = (resources.displayMetrics.widthPixels / d - 32).toInt()
+            val widthDp = (context.resources.displayMetrics.widthPixels / d - 32).toInt()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
                 view.updateAppWidgetSize(null, widthDp, heightDp, widthDp, heightDp)
             }
@@ -245,12 +228,12 @@ class WidgetsActivity : AppCompatActivity() {
     }
 
     private fun defaultHeightDp(info: AppWidgetProviderInfo): Int {
-        val d = resources.displayMetrics.density
+        val d = context.resources.displayMetrics.density
         return maxOf(110, (info.minHeight / d).toInt() + 16)
     }
 
     private fun showMenu(id: Int, anchor: View) {
-        val menu = PopupMenu(this, anchor)
+        val menu = PopupMenu(context, anchor)
         menu.menu.add(0, 1, 0, R.string.widgets_taller)
         menu.menu.add(0, 2, 1, R.string.widgets_shorter)
         menu.menu.add(0, 3, 2, R.string.widgets_move_up)
@@ -258,13 +241,13 @@ class WidgetsActivity : AppCompatActivity() {
         menu.menu.add(0, 5, 4, R.string.widgets_remove)
         menu.setOnMenuItemClickListener {
             val info = manager.getAppWidgetInfo(id)
-            val h = WidgetStore.height(this, id, if (info != null) defaultHeightDp(info) else 160)
+            val h = WidgetStore.height(home, id, if (info != null) defaultHeightDp(info) else 160)
             when (it.itemId) {
-                1 -> WidgetStore.setHeight(this, id, minOf(h + 40, 640))
-                2 -> WidgetStore.setHeight(this, id, maxOf(h - 40, 80))
-                3 -> WidgetStore.move(this, id, -1)
-                4 -> WidgetStore.move(this, id, +1)
-                5 -> { WidgetStore.remove(this, id); host.deleteAppWidgetId(id) }
+                1 -> WidgetStore.setHeight(home, id, minOf(h + 40, 640))
+                2 -> WidgetStore.setHeight(home, id, maxOf(h - 40, 80))
+                3 -> WidgetStore.move(home, id, -1)
+                4 -> WidgetStore.move(home, id, +1)
+                5 -> { WidgetStore.remove(home, id); host.deleteAppWidgetId(id) }
             }
             render()
             true
@@ -272,17 +255,11 @@ class WidgetsActivity : AppCompatActivity() {
         menu.show()
     }
 
-    override fun finish() {
-        super.finish()
-        overridePendingTransition(R.anim.home_return, R.anim.panel_exit_to_left)
-    }
-
     companion object {
         const val HOST_ID = 2026
         private const val REQ_PICK = 11
         private const val REQ_BIND = 12
         private const val REQ_CONFIGURE = 13
-        private const val KEY_PENDING = "pending_widget_id"
     }
 }
 

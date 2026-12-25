@@ -195,7 +195,7 @@ class HomeScreensTest {
         val list = a.findViewById<android.widget.ListView>(R.id.settings_search_results)
         fun rows(q: String): List<List<String>> { field.setText(q); idle(); return (0 until list.adapter.count).map { i -> all(list.adapter.getView(i, null, list)).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }.map { it.text.toString() } } }
         assertTrue("${rows("home layout")}", rows("home layout").first().last().startsWith("Tray"))
-        assertTrue("${rows("usage rings")}", rows("usage rings").any { it.last() == c.getString(R.string.search_off) })
+        rows("usage rings"); assertTrue("its own switch, off", all(list.adapter.getView(0, null, list)).filterIsInstance<android.widget.CompoundButton>().single { it.visibility == View.VISIBLE }.let { !it.isChecked })
         rows("ring"); draw(root, "search")
         assertEquals(listOf(listOf(c.getString(R.string.search_none))), rows("zorblax"))
         rows("home layout zorblax")

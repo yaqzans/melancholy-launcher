@@ -165,6 +165,8 @@ public class AppUtil {
                 // Increment app open count
                 AppPersistent.incrementAppCount(packageName, name);
                 UsageTracker.recordLaunch(context, AppPersistent.generateIdentifier(packageName, name));
+                AppWords.opened(context, AppPersistent.generateIdentifier(packageName, name), System.currentTimeMillis());
+                Aim.opened(context, AppPersistent.generateIdentifier(packageName, name), System.currentTimeMillis());
                 Suggestions.recordLaunch(context, packageName);
                 // Resort apps (if open count selected)
                 Settings settings = new Settings(context);

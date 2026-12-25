@@ -119,9 +119,40 @@ public class HomeActivity extends BaseActivity implements Observer {
         listenForHeadphones();
         listenForCharger();
         // Back on the home screen does nothing (predictive back skips onBackPressed on Android 16)
+        android.view.ViewGroup content = findViewById(android.R.id.content);
+        mPanels = new HomePanels(this, content, content.getChildAt(0));
+        mPanels.setOnChange(new kotlin.jvm.functions.Function1<Boolean, kotlin.Unit>() {
+            @Override
+            public kotlin.Unit invoke(Boolean covered) {
+                if (covered) {
+                    mIdleHandler.removeCallbacks(mIdleTick);
+                    stopTouch();
+                    mLensView.stopIdle();
+                    mLensView.endSuggestion();
+                } else {
+                    startIdleClock();
+                }
+                return kotlin.Unit.INSTANCE;
+            }
+        });
+        if (savedInstanceState != null) mPanels.restorePendingWidget(savedInstanceState.getInt(STATE_PENDING_WIDGET, -1));
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
+            public void handleOnBackProgressed(androidx.activity.BackEventCompat e) {
+                if (mPanels.isOpen()) mPanels.backProgress(e.getProgress());
+            }
+
+            @Override
+            public void handleOnBackCancelled() {
+                if (mPanels.isOpen()) mPanels.backCancelled();
+            }
+
+            @Override
             public void handleOnBackPressed() {
+                if (mPanels.isOpen()) {
+                    mPanels.close();
+                    return;
+                }
                 if (mLensView.closeFolder()) {
                     return; // Back closes an open box
                 }
@@ -266,12 +297,18 @@ public class HomeActivity extends BaseActivity implements Observer {
                 if (progress <= 0f) {
                     mClockLetter.setText(""); // lens closed: next time starts clean
                 }
-                mClockLetter.setAlpha(mClockLetter.length() > 0 ? progress : 0f);
+                mClockLetter.setAlpha(mClockLetter.length() > 0 && !peeking() ? progress : 0f);
+                if (progress <= 0f) showPeek(-1);
                 // the joystick stays visible while the thumb is on it; it fades for finger zooming
                 mJoystick.setAlpha(mJoystick.isActive() ? 1f : 1f - progress);
                 mPad.setAlpha(1f - progress);
                 mClockDivider.setAlpha(1f - progress); // home styles: editorial line and focus row fade too
                 mFocusRow.setAlpha(1f - progress);
+            }
+
+            @Override
+            public void onRest(int index) {
+                showPeek(index);
             }
 
             @Override
@@ -287,10 +324,11 @@ public class HomeActivity extends BaseActivity implements Observer {
                 mClockLetter.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
                         letter.length() <= 2 ? full : full * Math.max(0.35f, 2.6f / letter.length()));
                 mClockLetter.setText(letter);
-                mClockLetter.setAlpha(mLensProgress); // the lens may already be fully open when the first letter arrives
+                if (!peeking()) mClockLetter.setAlpha(mLensProgress); // the lens may already be fully open when the first letter arrives
             }
         });
         mJoystick.setLensView(mLensView);
+        mJoystick.setQuick(mQuick);
         setupPad();
         mJoystick.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override
@@ -300,6 +338,260 @@ public class HomeActivity extends BaseActivity implements Observer {
             }
         });
         applyClockSetting();
+    }
+
+    // ---- Read a message without opening it: the magnifier rests on an app with a dot, and its newest message takes the
+    // clock's place until it moves on (util/NotificationDots.kt)
+    private android.widget.LinearLayout mPeek;
+    private TextView mPeekApp, mPeekTitle, mPeekText;
+
+    private boolean peeking() {
+        return mPeek != null && mPeek.getVisibility() == View.VISIBLE && mPeek.getTag() == null;
+    }
+
+    private void showPeek(int index) {
+        nickrout.lenslauncher.util.NotificationDots.Note note = null;
+        String pkg = index >= 0 && mApps != null && index < mApps.size() ? mApps.get(index).getPackageName().toString() : null;
+        // an app in focus hours or over its limit stays quiet here too
+        if (pkg != null && mSettings.getBoolean(Settings.KEY_PEEK) && !nickrout.lenslauncher.util.FocusHours.blocks(this, pkg)) {
+            note = nickrout.lenslauncher.util.NotificationDots.note(pkg);
+        }
+        if (note == null) {
+            if (!peeking()) return;
+            mPeek.setTag("going");
+            mPeek.animate().cancel();
+            mPeek.animate().alpha(0f).setDuration(110).withEndAction(new Runnable() {
+                @Override
+                public void run() {
+                    mPeek.setVisibility(View.GONE);
+                    mPeek.setTag(null);
+                    mPeekTitle.setText(""); // nothing of it stays behind
+                    mPeekText.setText("");
+                }
+            }).start();
+            if (mClockLetter.length() > 0) mClockLetter.setAlpha(mLensProgress);
+            return;
+        }
+        if (mPeek == null) makePeek();
+        mPeek.animate().cancel();
+        mPeek.setTag(null);
+        String app = mApps.get(index).getLabel().toString();
+        mPeekApp.setText(note.count > 1 ? getString(R.string.peek_more, app, note.count) : app);
+        mPeekTitle.setText(note.title);
+        mPeekTitle.setVisibility(note.title.isEmpty() ? View.GONE : View.VISIBLE);
+        mPeekText.setText(note.text);
+        mPeekText.setVisibility(note.text.isEmpty() ? View.GONE : View.VISIBLE);
+        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) mPeek.getLayoutParams();
+        androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+        lp.topMargin = (insets == null ? 0 : insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                | androidx.core.view.WindowInsetsCompat.Type.displayCutout()).top) + (int) (10 * getResources().getDisplayMetrics().density);
+        mPeek.setLayoutParams(lp);
+        if (mPeek.getVisibility() != View.VISIBLE) {
+            mPeek.setVisibility(View.VISIBLE);
+            mPeek.setAlpha(0f);
+            mPeek.setScaleX(0.94f);
+            mPeek.setScaleY(0.94f);
+        }
+        mPeek.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(nickrout.lenslauncher.util.Motion.reduced(this) ? 0 : 170)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f)).withEndAction(null).start();
+        mClockLetter.setAlpha(0f);
+    }
+
+    private void makePeek() {
+        float d = getResources().getDisplayMetrics().density;
+        mPeek = new android.widget.LinearLayout(this);
+        mPeek.setOrientation(android.widget.LinearLayout.VERTICAL);
+        mPeek.setPadding((int) (18 * d), (int) (13 * d), (int) (18 * d), (int) (15 * d));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(22 * d);
+        bg.setColor(androidx.core.content.ContextCompat.getColor(this, R.color.settingsCard));
+        bg.setStroke(Math.max(1, (int) d), (androidx.core.content.ContextCompat.getColor(this, R.color.panelMute) & 0x00FFFFFF) | 0x40000000);
+        mPeek.setBackground(bg);
+        mPeek.setElevation(8 * d);
+        mPeekApp = peekLine(12f, R.color.panelMute, 1);
+        mPeekTitle = peekLine(16f, R.color.panelInk, 1);
+        mPeekTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        mPeekText = peekLine(14.5f, R.color.panelInk, 3);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP);
+        lp.setMargins((int) (18 * d), 0, (int) (18 * d), 0);
+        mPeek.setVisibility(View.GONE);
+        ((android.view.ViewGroup) mLensView.getParent()).addView(mPeek, lp);
+    }
+
+    private TextView peekLine(float size, int ink, int lines) {
+        TextView t = new TextView(this);
+        t.setTextSize(size);
+        t.setTextColor(androidx.core.content.ContextCompat.getColor(this, ink));
+        t.setMaxLines(lines);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setLineSpacing(0f, 1.1f);
+        mPeek.addView(t);
+        return t;
+    }
+
+    // ---- the app list and the widgets, part of home (HomePanels)
+    private HomePanels mPanels;
+    private static final String STATE_PENDING_WIDGET = "pending_widget";
+    private final Runnable mWarmUp = new Runnable() {
+        @Override
+        public void run() {
+            if (mResumed && !mPanels.isOpen() && !mLensView.isBusy() && mApps != null) mPanels.warmUp();
+        }
+    };
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        mPanels.started();
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        mPanels.widgetsResult(request, result, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        mPanels.permissionResult(request);
+    }
+
+    // ---- quick touches on the joystick: a flick to one of three apps, a tap for the last one (util/Flick.kt, util/LastApps.kt)
+    private static final int FLICKS_TO_LEARN = 20; // the icons round the joystick show until then
+    private final JoystickView.Quick mQuick = new JoystickView.Quick() {
+        private final Runnable mHintsAway = new Runnable() {
+            @Override
+            public void run() {
+                flickHints().show(false);
+            }
+        };
+
+        @Override
+        public nickrout.lenslauncher.util.Flick.Thumb thumb() {
+            return nickrout.lenslauncher.util.Flick.thumb(mSettings);
+        }
+
+        @Override
+        public boolean leftHanded() {
+            return mSettings.getBoolean(Settings.KEY_LEFT_HANDED);
+        }
+
+        @Override
+        public boolean ready() {
+            return !mLensView.isAdjusting() && !mLensView.isFolderOpen() && !previewing() && !mPanels.isOpen();
+        }
+
+        @Override
+        public void onDown() {
+            nickrout.lenslauncher.util.Flick.Thumb thumb = thumb();
+            if (thumb == null || !ready() || mSettings.getInt(Settings.KEY_FLICK_USES, 0) >= FLICKS_TO_LEARN) return;
+            showFlickHints(thumb, 90L);
+        }
+
+        @Override
+        public void onAiming() {
+            mJoystick.removeCallbacks(mHintsAway);
+            flickHints().show(false);
+        }
+
+        @Override
+        public void onTouch(int what, float angle, long ms) {
+            mJoystick.removeCallbacks(mHintsAway);
+            if (what == nickrout.lenslauncher.util.Flick.UNCLEAR) {
+                showFlickHints(thumb(), 0L); // which way was that? here is where they are
+                mJoystick.postDelayed(mHintsAway, 900L);
+                return;
+            }
+            flickHints().show(false);
+            if (what == nickrout.lenslauncher.util.Flick.TAP) {
+                if (mSettings.getBoolean(Settings.KEY_TAP_LAST)) openLastApp(ms);
+            } else if (what >= 0) {
+                String id = nickrout.lenslauncher.util.Flick.apps(mSettings).get(what);
+                int uses = mSettings.getInt(Settings.KEY_FLICK_USES, 0);
+                if (uses < FLICKS_TO_LEARN) mSettings.save(Settings.KEY_FLICK_USES, uses + 1);
+                for (App a : AppsSingleton.getInstance().getApps()) {
+                    if (id.equals(AppPersistent.generateIdentifier(a.getPackageName().toString(), a.getName().toString()))) {
+                        openFromJoystick(a, nickrout.lenslauncher.util.Aim.How.FLICK, ms);
+                        return;
+                    }
+                }
+            }
+        }
+    };
+
+    private FlickHints flickHints() {
+        return findViewById(R.id.flick_hints);
+    }
+
+    private void showFlickHints(nickrout.lenslauncher.util.Flick.Thumb thumb, long after) {
+        if (thumb == null) return;
+        FlickHints hints = flickHints();
+        java.util.List<Bitmap> icons = new java.util.ArrayList<>();
+        ArrayList<App> apps = AppsSingleton.getInstance().getApps();
+        ArrayList<Bitmap> all = AppsSingleton.getInstance().getAppIcons();
+        for (String id : nickrout.lenslauncher.util.Flick.apps(mSettings)) {
+            Bitmap icon = null;
+            for (int i = 0; i < apps.size() && i < all.size(); i++) {
+                if (id.equals(AppPersistent.generateIdentifier(apps.get(i).getPackageName().toString(), apps.get(i).getName().toString()))) icon = all.get(i);
+            }
+            icons.add(icon);
+        }
+        hints.setIcons(icons);
+        hints.setCentres(thumb.getCentres());
+        hints.setLeftHanded(mSettings.getBoolean(Settings.KEY_LEFT_HANDED));
+        hints.setCx(mJoystick.getX() + mJoystick.getWidth() / 2f);
+        hints.setCy(mJoystick.getY() + mJoystick.getHeight() / 2f);
+        hints.show(true, after);
+    }
+
+    private void openLastApp(final long ms) {
+        nickrout.lenslauncher.util.LastApps.INSTANCE.target(new kotlin.jvm.functions.Function1<nickrout.lenslauncher.util.LastApps.Was, kotlin.Unit>() {
+            @Override
+            public kotlin.Unit invoke(nickrout.lenslauncher.util.LastApps.Was was) {
+                if (isFinishing() || !mResumed) return kotlin.Unit.INSTANCE;
+                App a = was == null ? null : iconOf(was);
+                if (a != null) openFromJoystick(a, nickrout.lenslauncher.util.Aim.How.TAP, ms);
+                else Toast.makeText(HomeActivity.this, R.string.tap_last_none, Toast.LENGTH_SHORT).show();
+                return kotlin.Unit.INSTANCE;
+            }
+        });
+    }
+
+    // two icons can share a package (Phone and Contacts on some phones): the one whose page it was, else the one opened last
+    private App iconOf(nickrout.lenslauncher.util.LastApps.Was was) {
+        java.util.List<App> same = new java.util.ArrayList<>();
+        for (App a : AppsSingleton.getInstance().getApps()) {
+            if (!was.getPkg().contentEquals(a.getPackageName())) continue;
+            if (was.getScreen().contentEquals(a.getName())) return a;
+            same.add(a);
+        }
+        if (same.size() > 1) {
+            for (String id : nickrout.lenslauncher.util.UsageTracker.recentIdentifiers(30)) {
+                for (App a : same) if (id.equals(AppPersistent.generateIdentifier(a.getPackageName().toString(), a.getName().toString()))) return a;
+            }
+        }
+        return same.isEmpty() ? null : same.get(0);
+    }
+
+    private void openFromJoystick(App a, nickrout.lenslauncher.util.Aim.How how, long ms) {
+        mJoystick.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+        String pkg = a.getPackageName().toString();
+        if (!nickrout.lenslauncher.util.FocusHours.blocks(this, pkg)) {
+            nickrout.lenslauncher.util.Aim.letGo(this, new nickrout.lenslauncher.util.Aim.Try(System.currentTimeMillis(), how, ms,
+                    nickrout.lenslauncher.util.Aim.End.OPENED, false, 0f, 0f, false));
+        }
+        android.graphics.Rect r = new android.graphics.Rect(0, 0, mJoystick.getWidth(), mJoystick.getHeight());
+        nickrout.lenslauncher.util.AppUtil.launchComponent(this, pkg, a.getName().toString(), mJoystick, r);
+    }
+
+    private void refreshLastApps() {
+        ArrayList<App> apps = AppsSingleton.getInstance().getApps();
+        if (apps == null || apps.isEmpty() || !mSettings.getBoolean(Settings.KEY_TAP_LAST) || !mSettings.getBoolean(Settings.KEY_JOYSTICK)) return;
+        java.util.Set<String> all = new java.util.HashSet<>();
+        for (App a : apps) all.add(a.getPackageName().toString());
+        nickrout.lenslauncher.util.LastApps.refresh(this, all);
     }
 
     private float mLensProgress = 0f;
@@ -362,8 +654,22 @@ public class HomeActivity extends BaseActivity implements Observer {
 
             @Override
             public void onAppListHold() {
-                startActivity(new Intent(HomeActivity.this, AppListActivity.class).putExtra(AppListActivity.EXTRA_SEARCH, true));
-                overridePendingTransition(R.anim.panel_enter_from_right, R.anim.home_recede);
+                mPanels.open(HomePanels.Side.APPS, true);
+            }
+
+            @Override
+            public void onPull(GesturePadView.Action action, float pulled) {
+                mPanels.drag(sideOf(action), pulled);
+            }
+
+            @Override
+            public void onPullEnd(GesturePadView.Action action, float pulled, float speed) {
+                mPanels.release(sideOf(action), pulled, speed);
+                mSettings.save(KEY_PAD_USES, mSettings.getInt(KEY_PAD_USES, 0) + 1);
+            }
+
+            private HomePanels.Side sideOf(GesturePadView.Action action) {
+                return action == GesturePadView.Action.APP_LIST ? HomePanels.Side.APPS : HomePanels.Side.WIDGETS;
             }
         });
     }
@@ -381,7 +687,7 @@ public class HomeActivity extends BaseActivity implements Observer {
             default: name = R.string.pad_lock; break;
         }
         String hint = getString(armed
-                ? (action == GesturePadView.Action.APP_LIST ? R.string.pad_release_or_hold : R.string.pad_release)
+                ? (action == GesturePadView.Action.APP_LIST && mPad.getHoldPossible() ? R.string.pad_release_or_hold : R.string.pad_release)
                 : R.string.pad_keep_going);
         mPadLabel.setText(getString(name) + "  \u00b7  " + hint);
         mPadLabel.setAlpha(armed ? 1f : 0.7f);
@@ -410,14 +716,11 @@ public class HomeActivity extends BaseActivity implements Observer {
             mPad.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
         }
         switch (action) {
-            case APP_LIST: {
-                startActivity(new Intent(this, AppListActivity.class));
-                overridePendingTransition(R.anim.panel_enter_from_right, R.anim.home_recede);
+            case APP_LIST:
+                mPanels.open(HomePanels.Side.APPS, false);
                 break;
-            }
             case WIDGETS:
-                startActivity(new Intent(this, WidgetsActivity.class));
-                overridePendingTransition(R.anim.panel_enter_from_left, R.anim.home_recede);
+                mPanels.open(HomePanels.Side.WIDGETS, false);
                 break;
             case NOTIFICATIONS:
                 if (!PollexAccessibilityService.openNotifications() && !expandNotificationsFallback()) {
@@ -764,6 +1067,59 @@ public class HomeActivity extends BaseActivity implements Observer {
             layOutForPicture();
             mPicturing = false;
         }
+    }
+
+    /**
+     * What is at this place of a picture of home, as a share of its width and height: the settings behind it. [spot] = the
+     * close-up it was tapped in, null for the whole phone, which is too small to hit one app on.
+     */
+    static HomePicture.Thing whatIsAt(float px, float py, HomePicture.Spot spot, int closeW, int h) {
+        HomeActivity home = homeForPicture();
+        return home == null ? null : home.thingAt(px, py, spot, closeW, h);
+    }
+
+    private HomePicture.Thing thing(int title, String... keys) {
+        return new HomePicture.Thing(getString(title), java.util.Arrays.asList(keys));
+    }
+
+    private HomePicture.Thing thingAt(float px, float py, HomePicture.Spot spot, int closeW, int h) {
+        View root = pictureRoot();
+        int centre = -1;
+        android.graphics.RectF part = new android.graphics.RectF(0, 0, root.getWidth(), root.getHeight());
+        if (spot != null) {
+            centre = centreApp(spot, closeW, h);
+            part = closeUp(spot, centre, closeW, h);
+        }
+        if (spot == HomePicture.Spot.JOYSTICK_LENS) return thing(R.string.thing_crosshair, "setting_crosshair", "setting_magnet", "setting_magnet_strength", "setting_favour_used", "setting_joystick_speed");
+        if (spot == HomePicture.Spot.LENS || spot == HomePicture.Spot.COLOUR) return thing(R.string.thing_lens, "setting_adjust_home", "setting_thumb_test", "setting_highlight_color", "setting_show_name_app_hover",
+                "setting_show_touch_selection", "setting_fine_tune", "setting_vibrate_app_hover");
+        float x = part.left + px * part.width(), y = part.top + py * part.height();
+        float slop = 10 * getResources().getDisplayMetrics().density;
+        if (mClock.getVisibility() == View.VISIBLE && y <= mClock.getBottom() + slop) return thing(R.string.thing_clock, "setting_show_clock", "setting_clock_subtitle", "setting_weather", "setting_second_zone", "setting_home_style");
+        if (mFocusRow.getVisibility() == View.VISIBLE && y >= mFocusRow.getTop() - slop && y <= mFocusRow.getBottom() + slop) return thing(R.string.thing_focus_row, "setting_focus_row_apps", "setting_focus_row_pick",
+                "setting_focus_row_count", "setting_focus_row_size", "setting_home_style");
+        float bar = Math.min(mJoystick.getVisibility() == View.VISIBLE ? mJoystick.getTop() : root.getHeight(), mPad.getVisibility() == View.VISIBLE ? mPad.getTop() : root.getHeight());
+        if (y >= bar) {
+            boolean stick = mJoystick.getVisibility() == View.VISIBLE && x >= mJoystick.getLeft() - slop && x <= mJoystick.getRight() + slop;
+            return stick ? thing(R.string.thing_joystick, "setting_joystick", "setting_joystick_style", "setting_flick", "setting_flick_apps", "setting_tap_last", "setting_joystick_speed", "setting_crosshair", "setting_left_handed")
+                    : thing(R.string.thing_pad, "setting_gesture_pad", "setting_pad_style", "setting_pad_haptics", "setting_bottom_layout", "setting_split_line", "setting_left_handed");
+        }
+        if (spot == null) return thing(R.string.thing_grid, "setting_home_style", "setting_looks", "setting_sort_apps", "setting_tray_letters", "setting_usage_rings", "setting_fav_mark", "setting_icon_style", "setting_icon_pack",
+                "setting_free_mode", "setting_adjust_home", "setting_background", "setting_try_wallpaper");
+        int app = mLensView.nearestApp(x, y);
+        android.graphics.RectF r = new android.graphics.RectF();
+        if (app < 0 || !mLensView.appBounds(app, r)) return null;
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        boolean on = Math.hypot(r.centerX() - x, r.centerY() - y) < mLensView.cellWidth() * 0.75f;
+        if (on) {
+            mLensView.startPicture();
+            if (spot == HomePicture.Spot.MARKS) mLensView.examplesForPicture(centre);
+            keys.addAll(mLensView.marksOn(app));
+            mLensView.endPicture();
+            keys.addAll(java.util.Arrays.asList("setting_icon_style", "setting_icon_pack", "setting_adjust_home"));
+            return new HomePicture.Thing(getString(R.string.thing_app, mLensView.appLabel(app)), keys);
+        }
+        return thing(R.string.thing_between, "setting_home_style", "setting_tray_letters", "setting_letter_place", "setting_last_row", "setting_free_mode", "setting_background", "setting_try_wallpaper");
     }
 
     private void sortForPicture() {
@@ -1151,6 +1507,9 @@ public class HomeActivity extends BaseActivity implements Observer {
             wanted.addAll(PinStore.pinned(this)); // or (also until something is picked) favourites first, then recent apps
             wanted.addAll(nickrout.lenslauncher.util.UsageTracker.recentIdentifiers(8));
         }
+        if (wanted.isEmpty()) {
+            wanted.addAll(starters()); // a new phone: nothing opened, nothing marked yet
+        }
         float d = getResources().getDisplayMetrics().density;
         int[] sizes = {36, 44, 52, 60}; // Settings > Home > Focus row icon size
         int size = sizes[Math.max(0, Math.min(3, mSettings.getInt(Settings.KEY_FOCUS_ROW_SIZE, Settings.DEFAULT_FOCUS_ROW_SIZE)))];
@@ -1202,6 +1561,24 @@ public class HomeActivity extends BaseActivity implements Observer {
                 break;
             }
         }
+    }
+
+    // phone, messages, browser, camera: whichever apps this phone uses for them
+    private java.util.List<String> starters() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        Intent[] asks = {new Intent(Intent.ACTION_DIAL), new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:")),
+                new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com")),
+                new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)};
+        for (Intent ask : asks) {
+            android.content.pm.ResolveInfo r = getPackageManager().resolveActivity(ask, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            if (r == null || r.activityInfo == null) continue;
+            for (App a : mApps) {
+                if (!r.activityInfo.packageName.contentEquals(a.getPackageName())) continue;
+                out.add(AppPersistent.generateIdentifier(a.getPackageName().toString(), a.getName().toString()));
+                break;
+            }
+        }
+        return out;
     }
 
     private void applyClockSetting() {
@@ -1305,6 +1682,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     protected void onStop() {
         super.onStop();
         mWasAway = true;
+        mPanels.stopped();
         stopTouch();
     }
     private final android.os.Handler mIdleHandler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1313,6 +1691,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     private final Runnable mIdleTick = new Runnable() {
         @Override
         public void run() {
+            if (mIdleMoments++ >= IDLE_MOMENTS) return; // nobody is looking: quiet until the next touch, it saves battery
             playIdleMoment();
             mIdleHandler.postDelayed(this, 20_000L + mIdleRandom.nextInt(20_000)); // the next one in 20 to 40 seconds
         }
@@ -1356,7 +1735,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     }
 
     private void refreshSuggestion() {
-        if (mApps == null || mLensView == null || android.os.SystemClock.uptimeMillis() < mGlowDemoUntil) return;
+        if (mApps == null || mLensView == null || mPanels.isOpen() || android.os.SystemClock.uptimeMillis() < mGlowDemoUntil) return;
         java.util.Set<String> onHome = new java.util.HashSet<>();
         for (App a : mApps) onHome.add(a.getPackageName().toString());
         nickrout.lenslauncher.util.Suggestions.refresh(this, onHome, new kotlin.jvm.functions.Function1<String, kotlin.Unit>() {
@@ -1366,10 +1745,19 @@ public class HomeActivity extends BaseActivity implements Observer {
                     // only while home is what you are looking at: a ring nobody saw would be wasted
                     final nickrout.lenslauncher.util.Habits.Pick shown = nickrout.lenslauncher.util.Suggestions.showing();
                     if (pkg != null && shown != null && pkg.equals(shown.getPkg()) && mResumed && !previewing() && !mLensView.isBusy()) {
-                        mLensView.showSuggestion(pkg, nickrout.lenslauncher.util.Suggestions.currentWhy(HomeActivity.this), new Runnable() {
+                        Runnable seen = new Runnable() {
                             @Override
                             public void run() {
                                 nickrout.lenslauncher.util.Suggestions.shown(HomeActivity.this, shown);
+                            }
+                        };
+                        final android.content.pm.ShortcutInfo chat = chatOf(pkg);
+                        String why = nickrout.lenslauncher.util.Suggestions.currentWhy(HomeActivity.this);
+                        mLensView.showSuggestion(pkg, chat == null ? why : getString(R.string.why_chat, chat.getShortLabel()), seen,
+                                shown.getWhy() == nickrout.lenslauncher.util.Habits.Why.MISSED, chat == null ? null : new Runnable() {
+                            @Override
+                            public void run() {
+                                openChat(pkg, chat);
                             }
                         });
                     }
@@ -1379,6 +1767,25 @@ public class HomeActivity extends BaseActivity implements Observer {
                 return kotlin.Unit.INSTANCE;
             }
         });
+    }
+
+    // the one chat you usually open in it around now, when the app tells Android about its chats (many do not)
+    private android.content.pm.ShortcutInfo chatOf(String pkg) {
+        String id = nickrout.lenslauncher.util.Suggestions.currentChat();
+        if (id == null || !mSettings.getBoolean(Settings.KEY_SHOW_NAME_APP_HOVER) || Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return null;
+        android.content.pm.ShortcutInfo s = AppShortcuts.byId(this, pkg, id);
+        return s == null || s.getShortLabel() == null ? null : s;
+    }
+
+    private void openChat(String pkg, android.content.pm.ShortcutInfo chat) {
+        if (!AppShortcuts.start(this, chat)) return;
+        for (App a : mApps) {
+            if (pkg.equals(a.getPackageName().toString())) {
+                nickrout.lenslauncher.util.UsageTracker.recordLaunch(this, AppPersistent.generateIdentifier(pkg, a.getName().toString()));
+                break;
+            }
+        }
+        nickrout.lenslauncher.util.Suggestions.recordLaunch(this, pkg);
     }
 
     // the charger, the same way: the app you usually open once it is in (an alarm clock at night, say)
@@ -1425,6 +1832,9 @@ public class HomeActivity extends BaseActivity implements Observer {
                             || (Build.VERSION.SDK_INT >= 31 && t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET);
                     if (phones) {
                         nickrout.lenslauncher.util.Suggestions.notePlug(HomeActivity.this);
+                        if (t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || (Build.VERSION.SDK_INT >= 31 && t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET)) {
+                            nickrout.lenslauncher.util.Suggestions.noteDevice(HomeActivity.this, String.valueOf(d.getProductName())); // wired ones only have the phone's own name
+                        }
                         mSuggestHandler.postDelayed(new Runnable() {
                             @Override
                             public void run() {
@@ -1447,8 +1857,12 @@ public class HomeActivity extends BaseActivity implements Observer {
         startIdleClock();
     }
 
+    private static final int IDLE_MOMENTS = 6; // about three minutes of them
+    private int mIdleMoments = 0;
+
     private void startIdleClock() {
         mIdleHandler.removeCallbacks(mIdleTick);
+        mIdleMoments = 0;
         if (hasWindowFocus()) mIdleHandler.postDelayed(mIdleTick, 8_000L); // the first one after 8 seconds untouched
     }
 
@@ -1457,7 +1871,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         if (pm != null && (pm.isPowerSaveMode() || !pm.isInteractive())) return false;
         if (nickrout.lenslauncher.util.Motion.reduced(this)) return false;
         float scale = android.provider.Settings.Global.getFloat(getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
-        return scale > 0f && hasWindowFocus();
+        return scale > 0f && hasWindowFocus() && !mPanels.isOpen();
     }
 
     // for testing over a cable only, so each moment can be looked at without waiting for chance:
@@ -1578,6 +1992,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     }
 
     private void startWallpaperPreview(final android.net.Uri uri) {
+        mPanels.closeNow(); // it would start underneath
         final android.net.Uri before = previewing() ? mPreviewUri : null;
         if (mLensView.isAdjusting()) exitAdjust(false); // one of the two at a time
         mPreviewUri = uri;
@@ -1871,6 +2286,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putInt(STATE_PENDING_WIDGET, mPanels.pendingWidget());
         if (mPreviewUri != null && !mApplyingWallpaper) { // home rebuilt (turned, theme, language)
             out.putParcelable(EXTRA_WALLPAPER_PREVIEW, mPreviewUri);
             if (mPhotoPlace != null) out.putFloatArray(STATE_PHOTO_PLACE, new float[]{mPhotoPlace.getZoom(), mPhotoPlace.getCx(), mPhotoPlace.getCy()});
@@ -1886,6 +2302,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME) && mPanels.isOpen()) mPanels.close(); // the home button
         playAskedMoment(intent);
         showAskedGlow(intent);
         if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME) && mPreviewBar != null && !mApplyingWallpaper) {
@@ -1911,6 +2328,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         if (mLensView.isAdjusting()) {
             return;
         }
+        mPanels.closeNow();
         mAdjustStartSize = mSettings.getFloat(Settings.KEY_ICON_SIZE);
         mAdjustStartStrength = mSettings.getFloat(Settings.KEY_DISTORTION_FACTOR);
         if (mAdjustPill == null) {
@@ -2016,6 +2434,7 @@ public class HomeActivity extends BaseActivity implements Observer {
     protected void onPause() {
         super.onPause();
         mResumed = false;
+        mPanels.paused();
         nickrout.lenslauncher.util.Updates.unlisten(mNewVersion);
         mLensView.endSuggestion(); // seen or not, it does not wait on a home nobody looks at
         exitAdjust(false); // leaving home while adjusting keeps what was set
@@ -2046,10 +2465,16 @@ public class HomeActivity extends BaseActivity implements Observer {
     protected void onResume() {
         super.onResume();
         mResumed = true;
+        nickrout.lenslauncher.util.Aim.backHome(System.currentTimeMillis());
+        refreshLastApps();
+        mPanels.resumed();
+        mLensView.removeCallbacks(mWarmUp);
+        mLensView.postDelayed(mWarmUp, 1200L); // the app list is made while home sits quiet, so the first pull has it at once
         setupTransparentSystemBarsForLollipop();
         applyInk();
         mLensView.setReducedMotion(nickrout.lenslauncher.util.Motion.reduced(this));
         mLensView.refreshFavourites(); // added or removed in the app list
+        nickrout.lenslauncher.util.Changes.look(this); // each change a step of its own for "undo"
         nickrout.lenslauncher.util.Updates.refresh(this);
         nickrout.lenslauncher.util.Updates.listen(mNewVersion);
         nickrout.lenslauncher.util.Updates.check(this); // at most once a day
@@ -2221,6 +2646,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         mAppIcons = new ArrayList<>(appIcons);
         removeHiddenApps();
         mLensView.setApps(mApps, mAppIcons);
+        refreshLastApps(); // after a restart the apps load later than home shows
         refreshSuggestion();
         if (mHomeStyle == 3) {
             fillFocusRow();

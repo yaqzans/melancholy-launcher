@@ -97,6 +97,15 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         mSuggestions.setChecked(access && mSettings.getBoolean(Settings.KEY_SUGGESTIONS));
         mCoolDown.setChecked(access && mSettings.getBoolean(Settings.KEY_COOL_DOWN));
         mShowingUsageSwitches = false;
+        nickrout.lenslauncher.util.Suggestions.learning(requireContext(), new kotlin.jvm.functions.Function1<nickrout.lenslauncher.util.Suggestions.Learning, kotlin.Unit>() {
+            @Override
+            public kotlin.Unit invoke(nickrout.lenslauncher.util.Suggestions.Learning l) {
+                if (!isAdded() || mLearning == null) return kotlin.Unit.INSTANCE;
+                mLearning.setVisibility(l == null ? View.GONE : View.VISIBLE);
+                if (l != null) mLearning.setText(RoutineActivity.stillLearning(requireContext(), l));
+                return kotlin.Unit.INSTANCE;
+            }
+        });
     }
 
     private void onUsageSwitch(String key, boolean on) {
@@ -320,6 +329,22 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
 
     @BindView(R.id.switch_split_line)
     SwitchCompat mSplitLine;
+    @BindView(R.id.text_view_learning)
+    TextView mLearning;
+    @BindView(R.id.switch_peek)
+    SwitchCompat mPeek;
+    @BindView(R.id.switch_tap_last)
+    SwitchCompat mTapLast;
+    @BindView(R.id.text_view_flick)
+    TextView mFlickValue;
+    @BindView(R.id.text_view_flick_apps)
+    TextView mFlickAppsValue;
+    @BindView(R.id.switch_favour_used)
+    SwitchCompat mFavourUsed;
+    @BindView(R.id.text_view_looks)
+    TextView mLooksValue;
+    @BindView(R.id.text_view_speed)
+    TextView mSpeedValue;
     @BindView(R.id.switch_magnet)
     SwitchCompat mMagnet;
     @BindView(R.id.layout_adjust_home)
@@ -650,6 +675,8 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 mSettings.save(Settings.KEY_NOTIFICATION_DOTS, isChecked);
                 nickrout.lenslauncher.util.NotificationDots.INSTANCE.setEnabled(isChecked);
+                showWhatApplies();
+                nickrout.lenslauncher.util.PollexNotificationListener.peekChanged(); // no dots: nothing to read either
                 if (buttonView.isPressed()) {
                     onNotificationDotsChanged(isChecked); // only for a real tap, not when the screen fills in values
                 }
@@ -715,6 +742,7 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                             @Override
                             public void onClick(android.content.DialogInterface dialog, int which) {
                                 nickrout.lenslauncher.util.UsageTracker.clear(requireContext());
+                                nickrout.lenslauncher.util.Aim.clear(requireContext());
                                 nickrout.lenslauncher.model.AppPersistent.clearOpenCounts();
                                 nickrout.lenslauncher.util.ThumbReach.reset(requireContext());
                                 requireActivity().sendBroadcast(new android.content.Intent(getActivity(),
@@ -898,6 +926,26 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 mSettings.save(Settings.KEY_SPLIT_LINE, isChecked);
                 updateBottomBar();
+            }
+        });
+        mPeek.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (isChecked == mSettings.getBoolean(Settings.KEY_PEEK)) return; // filled in, not a tap
+                mSettings.save(Settings.KEY_PEEK, isChecked);
+                nickrout.lenslauncher.util.PollexNotificationListener.peekChanged();
+            }
+        });
+        mTapLast.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_TAP_LAST, isChecked);
+            }
+        });
+        mFavourUsed.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                mSettings.save(Settings.KEY_FAVOUR_USED, isChecked);
             }
         });
         bindPicker(mFavMarkRow, mFavMarkValue, R.string.setting_fav_mark, R.array.fav_marks,
@@ -1155,6 +1203,7 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         nickrout.lenslauncher.util.Updates.listen(mNewVersion);
         nickrout.lenslauncher.util.Updates.check(requireContext());
         mPermissionsTextView.setText(PermissionsActivity.summary(requireContext()));
+        assignValues(); // back from the tour (a look picked there), your speed, or anywhere else that changes settings
         showUsageSwitches(); // back from Android's Usage access screen
         showWhatApplies();
         final View page = getView();
@@ -1213,7 +1262,8 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
 
     private void assignValues() {
         showFineTuneValue();
-        mIconPackTextView.setText(mSettings.getString(Settings.KEY_ICON_PACK_LABEL_NAME));
+        String pack = mSettings.getString(Settings.KEY_ICON_PACK_LABEL_NAME);
+        mIconPackTextView.setText(Settings.DEFAULT_ICON_PACK_LABEL_NAME.equals(pack) ? getString(R.string.setting_default_icon_pack) : pack);
         String highlightColor = "#" + mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR).substring(3);
         String homeLauncher = "";
         if (getActivity() != null) {
@@ -1280,6 +1330,12 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         mPadHaptics.setChecked(mSettings.getBoolean(Settings.KEY_PAD_HAPTICS));
         mSplitLine.setChecked(mSettings.getBoolean(Settings.KEY_SPLIT_LINE));
         mMagnet.setChecked(mSettings.getBoolean(Settings.KEY_MAGNET));
+        mPeek.setChecked(mSettings.getBoolean(Settings.KEY_PEEK));
+        mTapLast.setChecked(mSettings.getBoolean(Settings.KEY_TAP_LAST));
+        mFlickValue.setText(mSettings.getBoolean(Settings.KEY_FLICK) ? R.string.search_on : R.string.flick_short_off);
+        mFlickAppsValue.setText(FlickActivity.appsInShort(requireContext()));
+        mFavourUsed.setChecked(mSettings.getBoolean(Settings.KEY_FAVOUR_USED));
+        showSpeed();
         boolean free = mSettings.getBoolean(Settings.KEY_FREE_MODE);
         mFreeMode.setChecked(free);
         boolean letters = mSettings.getBoolean(Settings.KEY_TRAY_LETTERS);
@@ -1808,6 +1864,22 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         return null;
     }
 
+    /** Something was changed outside this page's own switches (a search, an undo): show everything as it is now. */
+    void refresh() {
+        if (!isAdded() || getView() == null) return;
+        showFocusRowApps();
+        assignValues();
+        showUsageSwitches();
+        showWhatApplies();
+    }
+
+    /** The apps chosen for the focus row and the flicks, by name: the names are only there once the apps have loaded. */
+    void showChosenApps() {
+        if (!isAdded() || getView() == null) return;
+        showFocusRowApps();
+        mFlickAppsValue.setText(FlickActivity.appsInShort(requireContext()));
+    }
+
     private void showFocusRowApps() {
         if (mFocusRowAppsValue == null) return;
         boolean picks = mSettings.focusRowPicks();
@@ -1901,7 +1973,67 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
             View above = parent.getChildAt(parent.indexOfChild(v) - 1);
             if (above != null && above.getClass() == View.class) above.setVisibility(show);
         }
+        showMore(root, "home", R.id.more_home_open, R.id.more_home, R.string.more_home);
+        showMore(root, "lens", R.id.more_lens_open, R.id.more_lens, R.string.more_lens);
+        showMore(root, "bar", R.id.more_bar_open, R.id.more_bar, R.string.more_bar);
+        mLooksValue.setText(LooksView.nameOf(requireContext()));
         showPickerValue(mHomeStyleValue, R.array.home_styles, Settings.KEY_HOME_STYLE, Settings.DEFAULT_HOME_STYLE);
+    }
+
+    // the settings few people touch sit folded under "More" at the end of their section; search opens it by itself
+    private void showMore(View root, final String section, int openerId, int boxId, int words) {
+        TextView opener = root.findViewById(openerId);
+        View box = root.findViewById(boxId);
+        boolean open = nickrout.lenslauncher.util.SettingsPlace.moreOpen(requireContext(), section);
+        box.setVisibility(open && opener.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
+        String text = getString(open ? R.string.more_close : words);
+        android.text.SpannableString s = new android.text.SpannableString(text);
+        int end = text.indexOf('\n') < 0 ? text.length() : text.indexOf('\n');
+        s.setSpan(new android.text.style.ForegroundColorSpan(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.brandAccent)),
+                0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        opener.setText(s);
+        opener.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                nickrout.lenslauncher.util.SettingsPlace.saveMoreOpen(requireContext(), section,
+                        !nickrout.lenslauncher.util.SettingsPlace.moreOpen(requireContext(), section));
+                showWhatApplies();
+            }
+        });
+    }
+
+    @OnClick(R.id.layout_looks)
+    public void onLooksClick() {
+        LooksView.choose(requireActivity(), new Runnable() {
+            @Override
+            public void run() {
+                if (isAdded()) assignValues();
+            }
+        });
+    }
+
+    @OnClick(R.id.layout_flick)
+    public void onFlickClick() {
+        startActivity(new android.content.Intent(requireActivity(), FlickActivity.class));
+    }
+
+    @OnClick(R.id.layout_flick_apps)
+    public void onFlickAppsClick() {
+        startActivity(new android.content.Intent(requireActivity(), FocusRowPickActivity.class).putExtra(FocusRowPickActivity.EXTRA_FLICK, 0));
+    }
+
+    @OnClick(R.id.layout_speed)
+    public void onSpeedClick() {
+        startActivity(new android.content.Intent(requireActivity(), SpeedActivity.class));
+    }
+
+    private void showSpeed() {
+        SpeedActivity.shortly(requireContext(), new SpeedActivity.Words() {
+            @Override
+            public void say(String words) {
+                if (isAdded() && mSpeedValue != null) mSpeedValue.setText(words);
+            }
+        });
     }
 
     private static final java.util.Map<Integer, nickrout.lenslauncher.util.SettingsRules.Row> RULED = new java.util.LinkedHashMap<>();
@@ -1927,6 +2059,12 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         RULED.put(R.id.layout_background, nickrout.lenslauncher.util.SettingsRules.Row.BACKGROUND);
         RULED.put(R.id.text_view_try_wallpaper, nickrout.lenslauncher.util.SettingsRules.Row.TRY_WALLPAPER);
         RULED.put(R.id.text_view_light_page_note, nickrout.lenslauncher.util.SettingsRules.Row.LIGHT_PAGE_NOTE);
+        RULED.put(R.id.switch_peek, nickrout.lenslauncher.util.SettingsRules.Row.PEEK);
+        RULED.put(R.id.layout_flick_apps, nickrout.lenslauncher.util.SettingsRules.Row.FLICK_APPS);
+        RULED.put(R.id.layout_crosshair, nickrout.lenslauncher.util.SettingsRules.Row.JOYSTICK_AIM);
+        RULED.put(R.id.switch_favour_used, nickrout.lenslauncher.util.SettingsRules.Row.JOYSTICK_AIM);
+        RULED.put(R.id.switch_magnet, nickrout.lenslauncher.util.SettingsRules.Row.JOYSTICK_AIM);
+        RULED.put(R.id.more_bar_open, nickrout.lenslauncher.util.SettingsRules.Row.MORE_BAR);
         RULED.put(R.id.layout_focus_break_len, nickrout.lenslauncher.util.SettingsRules.Row.BREAK_LENGTH);
     }
 
@@ -2046,6 +2184,11 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
         mSettings.save(Settings.KEY_FOCUS_ROW_COUNT, Settings.DEFAULT_FOCUS_ROW_COUNT);
         mSettings.save(Settings.KEY_WEATHER, Settings.DEFAULT_WEATHER);
         mSettings.save(Settings.KEY_MAGNET, Settings.DEFAULT_MAGNET);
+        mSettings.save(Settings.KEY_FAVOUR_USED, Settings.DEFAULT_FAVOUR_USED);
+        mSettings.save(Settings.KEY_PEEK, Settings.DEFAULT_PEEK);
+        nickrout.lenslauncher.util.PollexNotificationListener.peekChanged();
+        mSettings.save(Settings.KEY_FLICK, Settings.DEFAULT_FLICK);
+        mSettings.save(Settings.KEY_TAP_LAST, Settings.DEFAULT_TAP_LAST);
         mSettings.save(Settings.KEY_MAGNET_STRENGTH, Settings.DEFAULT_MAGNET_STRENGTH);
         mSettings.save(Settings.KEY_LEFT_HANDED, Settings.DEFAULT_LEFT_HANDED);
         mSettings.save(Settings.KEY_GESTURE_PAD, Settings.DEFAULT_GESTURE_PAD);
@@ -2190,7 +2333,7 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
     static {
         SECTION_KEYS.put(R.string.settings_group_home, new String[]{Settings.KEY_HOME_STYLE, Settings.KEY_SHOW_CLOCK, Settings.KEY_CLOCK_SUBTITLE,
                 Settings.KEY_SECOND_ZONE, Settings.KEY_APP_NAMES, Settings.KEY_FREE_MODE, Settings.KEY_TRAY_LETTERS, Settings.KEY_LETTER_SIZE, Settings.KEY_LETTER_PLACE, Settings.KEY_LETTER_STYLE, Settings.KEY_LETTER_COLOR, Settings.KEY_ICON_STYLE, Settings.KEY_USAGE_RINGS,
-                Settings.KEY_HALO_SOURCE, Settings.KEY_HALO_STYLE, Settings.KEY_FAV_MARK, Settings.KEY_SHOW_NEW_APP_TAG, Settings.KEY_SUGGESTIONS, Settings.KEY_COOL_DOWN, Settings.KEY_NOTIFICATION_DOTS,
+                Settings.KEY_HALO_SOURCE, Settings.KEY_HALO_STYLE, Settings.KEY_FAV_MARK, Settings.KEY_SHOW_NEW_APP_TAG, Settings.KEY_SUGGESTIONS, Settings.KEY_COOL_DOWN, Settings.KEY_NOTIFICATION_DOTS, Settings.KEY_PEEK,
                 Settings.KEY_LAST_ROW, Settings.KEY_WEATHER, Settings.KEY_FOCUS_ROW_SIZE, Settings.KEY_FOCUS_ROW_COUNT, Settings.KEY_FOCUS_ROW_APPS, Settings.KEY_FOCUS_ROW_MODE});
         SECTION_KEYS.put(R.string.settings_group_lens, new String[]{Settings.KEY_SHOW_NAME_APP_HOVER,
                 Settings.KEY_SHOW_TOUCH_SELECTION, Settings.KEY_VIBRATE_APP_HOVER, Settings.KEY_VIBRATE_APP_LAUNCH,
@@ -2199,7 +2342,7 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                 Settings.KEY_ICON_SIZE, Settings.KEY_DISTORTION_FACTOR, Settings.KEY_SCALE_FACTOR, Settings.KEY_ANIMATION_TIME});
         SECTION_KEYS.put(R.string.settings_group_one_hand, new String[]{Settings.KEY_BOTTOM_LAYOUT, Settings.KEY_MAGNIFIER_DOT,
                 Settings.KEY_JOYSTICK, Settings.KEY_JOYSTICK_STYLE, Settings.KEY_JOYSTICK_SPEED, Settings.KEY_LEFT_HANDED,
-                Settings.KEY_GESTURE_PAD, Settings.KEY_PAD_STYLE, Settings.KEY_PAD_HAPTICS, Settings.KEY_SPLIT_LINE, Settings.KEY_ZONE_DOT, Settings.KEY_CROSSHAIR, Settings.KEY_MAGNET, Settings.KEY_MAGNET_STRENGTH});
+                Settings.KEY_GESTURE_PAD, Settings.KEY_PAD_STYLE, Settings.KEY_PAD_HAPTICS, Settings.KEY_SPLIT_LINE, Settings.KEY_ZONE_DOT, Settings.KEY_CROSSHAIR, Settings.KEY_FLICK, Settings.KEY_FLICK_APPS, Settings.KEY_FLICK_THUMB, Settings.KEY_FLICK_USES, Settings.KEY_TAP_LAST, Settings.KEY_FAVOUR_USED, Settings.KEY_MAGNET, Settings.KEY_MAGNET_STRENGTH});
         SECTION_KEYS.put(R.string.settings_group_pad, new String[]{Settings.KEY_TODAY_CARD, Settings.KEY_CALENDAR_CARD});
         SECTION_KEYS.put(R.string.settings_group_focus, new String[]{Settings.KEY_FOCUS, Settings.KEY_FOCUS_START,
                 Settings.KEY_FOCUS_END, Settings.KEY_FOCUS_APPS, Settings.KEY_FOCUS_STRENGTH, Settings.KEY_FOCUS_HIDE,
@@ -2267,6 +2410,7 @@ public class SettingsFragment extends Fragment implements SettingsActivity.Setti
                                         assignValues();
                                         nickrout.lenslauncher.util.NotificationDots.INSTANCE.setEnabled(
                                                 mSettings.getBoolean(Settings.KEY_NOTIFICATION_DOTS));
+                                        nickrout.lenslauncher.util.PollexNotificationListener.peekChanged();
                                         if (e.getKey() == R.string.settings_group_home) {
                                             reloadEverything(); // icon style may have changed
                                         }

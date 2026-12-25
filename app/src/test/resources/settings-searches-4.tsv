@@ -1,0 +1,60 @@
+where is the tour	tour_again
+how do i see the intro again	tour_again
+show me the introduction	tour_again
+welcome screen	tour_again
+flick	setting_flick|setting_flick_apps
+how do i flick	setting_flick|setting_flick_apps
+joystick	setting_flick|setting_flick_apps|setting_tap_last|setting_joystick
+joystik corner circle	setting_flick|setting_flick_apps
+tap joystick back	setting_tap_last
+go back to last app	setting_tap_last
+previous app	setting_tap_last
+dot on app	setting_peek|setting_notification_dots
+notification dot preview	setting_peek
+peek message	setting_peek
+see mesage without opening	setting_peek
+how fast apps open	setting_speed
+wrong app keeps opening	setting_speed
+speed	setting_speed
+accidental open	setting_speed
+themes	setting_looks
+ready designs	setting_looks
+make it pritty	setting_looks
+change look	setting_looks
+icons between two apps	setting_favour_used
+which app opens when i let go	setting_favour_used
+favourite between two	setting_favour_used|help_favourite
+green ring	setting_suggestions
+suggestions	setting_suggestions
+app i usually open	setting_suggestions
+what it learned	setting_suggestions_learned
+habits	setting_suggestions_learned
+learned apps list	setting_suggestions_learned
+permissions	setting_permissions
+what can the launcher access	setting_permissions
+privacy access	setting_permissions
+new version	setting_updates
+updte	setting_updates
+check for updates	setting_updates
+wallpaper from my photo	setting_try_wallpaper
+my picture as background	setting_try_wallpaper
+all apps	help_apps
+how do i see every app	help_apps
+widgets	help_widgets
+add widget	help_widgets
+notifications	help_notifications
+pull down notification bar	help_notifications
+lock phone	help_lock
+how to lock screen	help_lock
+cancel	help_cancel
+let go without opening	help_cancel
+mark favourite	help_favourite
+delete app	help_uninstall
+uninstall	help_uninstall
+left handed	help_hand
+one hand mode	help_hand|setting_joystick
+settings	help_settings
+launcher settings	help_settings
+alarm	help_alarm
+calendar	help_alarm
+clock alarms	help_alarm

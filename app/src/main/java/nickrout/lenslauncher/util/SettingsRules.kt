@@ -10,13 +10,14 @@ object SettingsRules {
         val clock: Boolean, val subtitle: Int, val homeStyle: Int, val focusPicks: Boolean, val freeMode: Boolean,
         val sortByName: Boolean, val letters: Boolean, val rings: Boolean, val joystick: Boolean, val pad: Boolean,
         val magnet: Boolean, val split: Boolean, val lightPage: Boolean, val suggestions: Boolean,
-        val focusBreaks: Int, val thumbReach: Boolean,
+        val focusBreaks: Int, val thumbReach: Boolean, val dots: Boolean = false,
+        val flick: Boolean = false,
     )
 
     enum class Row {
         CLOCK_SUBTITLE, WEATHER, SECOND_ZONE, FOCUS_ROW, FOCUS_ROW_PICK, LAST_ROW, FREE_ARRANGE, LETTERS, LETTER_LOOK,
         RING_SOURCE, RING_STYLE, SUGGESTIONS_LEARNED, JOYSTICK_LOOK, MAGNET_STRENGTH, PAD_LOOK, PAD_HAPTICS, SPLIT_LINE,
-        LEFT_HANDED, BACKGROUND, TRY_WALLPAPER, LIGHT_PAGE_NOTE, BREAK_LENGTH,
+        LEFT_HANDED, BACKGROUND, TRY_WALLPAPER, LIGHT_PAGE_NOTE, BREAK_LENGTH, JOYSTICK_AIM, MORE_BAR, PEEK, FLICK_APPS,
     }
 
     @JvmStatic
@@ -31,7 +32,8 @@ object SettingsRules {
         Row.RING_SOURCE -> s.rings || (s.thumbReach && !s.freeMode) // thumb reach puts your most used apps nearest, counted this way
         Row.RING_STYLE -> s.rings
         Row.SUGGESTIONS_LEARNED -> s.suggestions
-        Row.JOYSTICK_LOOK -> s.joystick
+        Row.JOYSTICK_LOOK, Row.JOYSTICK_AIM -> s.joystick
+        Row.MORE_BAR -> s.joystick || s.pad || s.split                   // all there is under More belongs to one of them
         Row.MAGNET_STRENGTH -> s.joystick && s.magnet
         Row.PAD_LOOK, Row.PAD_HAPTICS -> s.pad
         Row.SPLIT_LINE -> s.split
@@ -39,6 +41,8 @@ object SettingsRules {
         Row.BACKGROUND, Row.TRY_WALLPAPER -> !s.lightPage                // light mode paints its own page over both
         Row.LIGHT_PAGE_NOTE -> s.lightPage
         Row.BREAK_LENGTH -> s.focusBreaks != 0
+        Row.FLICK_APPS -> s.joystick && s.flick
+        Row.PEEK -> s.dots                                               // the dot is what says there is something to read
     }
 
     /** Home layouts that differ from each other: without the clock, Editorial is exactly Classic. */

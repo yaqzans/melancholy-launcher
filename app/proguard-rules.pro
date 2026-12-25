@@ -15,3 +15,17 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+
+# Shrinking only: names stay, so crash reports can be read and everything found by name still is
+-dontobfuscate
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+
+# Sugar ORM makes its tables from the model classes' own field names
+-keep class com.orm.** { *; }
+-keep class nickrout.lenslauncher.model.** { *; }
+-keepclassmembers class * extends com.orm.SugarRecord { *; }
+
+# ButterKnife finds its generated classes by name
+-keep class nickrout.lenslauncher.**_ViewBinding { *; }
+-keepclasseswithmembernames class * { @butterknife.* <fields>; }
+-keepclasseswithmembernames class * { @butterknife.* <methods>; }

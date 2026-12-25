@@ -35,11 +35,38 @@ object NotificationDots {
         return flat.split(':').any { it == me }
     }
 
-    internal fun update(active: Array<StatusBarNotification>?) {
-        packages = active.orEmpty()
-            .filter { it.isClearable && (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 }
-            .map { it.packageName }
-            .toSet()
+    // ---- Read it without opening it (Settings › Home): only while that is on, only in memory, never saved or sent
+
+    /** The newest message waiting in an app: who or what it is from, what it says, and how many there are. */
+    class Note(@JvmField val title: String, @JvmField val text: String, @JvmField val count: Int)
+
+    @Volatile private var notes: Map<String, Note> = emptyMap()
+
+    @JvmStatic
+    fun note(packageName: String): Note? = if (enabled) notes[packageName] else null
+
+    internal fun read(active: List<StatusBarNotification>): Map<String, Note> = active
+        .filter { it.notification.visibility != Notification.VISIBILITY_SECRET }
+        .groupBy { it.packageName }
+        .mapNotNull { (pkg, all) -> newest(all.maxByOrNull { it.postTime } ?: return@mapNotNull null, all.size)?.let { pkg to it } }.toMap()
+
+    private fun newest(sbn: StatusBarNotification, waiting: Int): Note? {
+        val n = sbn.notification
+        // a chat: its last message, with who wrote it
+        val chat = try { androidx.core.app.NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) } catch (e: Exception) { null }
+        val last = chat?.messages?.lastOrNull()
+        val title = (chat?.conversationTitle ?: last?.person?.name ?: n.extras.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim().orEmpty()
+        val said = (last?.text ?: n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+        val who = last?.person?.name?.toString()?.trim()
+        val text = if (chat?.conversationTitle != null && !who.isNullOrEmpty() && said.isNotEmpty()) "$who: $said" else said
+        if (title.isEmpty() && text.isEmpty()) return null
+        return Note(title.take(80), text.replace(Regex("\\s+"), " ").take(400), waiting)
+    }
+
+    internal fun update(active: Array<StatusBarNotification>?, peek: Boolean = false) {
+        val waiting = active.orEmpty().filter { it.isClearable && (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 }
+        notes = if (peek) try { read(waiting) } catch (e: Exception) { emptyMap() } else emptyMap()
+        packages = waiting.map { it.packageName }.toSet()
         for (l in listeners) l.run()
     }
 }
@@ -47,7 +74,8 @@ object NotificationDots {
 /**
  * Listens for notifications to know WHICH apps have some (for the dots), and, during focus hours set to Firm or
  * Strict, snoozes notifications from focus apps until focus ends (Android brings them back by itself then).
- * It never reads or stores their content.
+ * It reads what they say only while Read a message without opening it is on, and then keeps just the newest one of each app
+ * in memory. Nothing is stored or sent.
  */
 class PollexNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
@@ -86,6 +114,12 @@ class PollexNotificationListener : NotificationListenerService() {
     companion object {
         @Volatile private var instance: PollexNotificationListener? = null
 
+        /** Read a message without opening it was switched: read them now, or forget them now. */
+        @JvmStatic
+        fun peekChanged() {
+            instance?.refresh() ?: NotificationDots.update(null)
+        }
+
         @JvmStatic
         fun holdNow() {
             instance?.holdAll()
@@ -118,7 +152,7 @@ class PollexNotificationListener : NotificationListenerService() {
 
     private fun refresh() {
         try {
-            NotificationDots.update(activeNotifications)
+            NotificationDots.update(activeNotifications, Settings(this).let { it.getBoolean(Settings.KEY_PEEK) && it.getBoolean(Settings.KEY_NOTIFICATION_DOTS) })
         } catch (e: Exception) {
             e.printStackTrace() // not connected yet
         }

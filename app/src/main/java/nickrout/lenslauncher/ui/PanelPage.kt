@@ -41,6 +41,9 @@ class PanelPage(private val activity: AppCompatActivity, title: Int) {
 
     fun note(words: CharSequence, top: Int = 0) { column.addView(text(words, 14f, R.color.panelMute).apply { setLineSpacing(0f, 1.15f) }, side(24, top, 24, 8)) }
 
+    /** A line in the accent colour that appears when there is something to say. */
+    fun live(): TextView = text("", 14.5f, R.color.brandAccent).apply { setLineSpacing(0f, 1.15f); visibility = View.GONE }.also { column.addView(it, side(24, 4, 24, 6)) }
+
     fun heading(id: Int) {
         column.addView(text(activity.getString(id), 11f, R.color.panelMute).apply {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)

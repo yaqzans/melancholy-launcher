@@ -30,8 +30,8 @@ class SettingsMatchTest {
             for (i in 0 until e.childNodes.length) (e.childNodes.item(i) as? Element)?.let { walk(it) }
         }
         walk(xml("layout/fragment_settings.xml"))
-        val notSettings = setOf("setting_light_page_note", "setting_letter_size_default", "setting_default_icon_pack", "limits_explain")
-        val keys = seen.filter { !it.startsWith("settings_group") && it !in notSettings } + listOf("setting_sort_apps", "apps_hide")
+        val notSettings = setOf("setting_light_page_note", "setting_letter_size_default", "setting_default_icon_pack", "limits_explain", "more_home", "more_lens", "more_bar")
+        val keys = seen.filter { !it.startsWith("settings_group") && it !in notSettings } + listOf("setting_sort_apps", "apps_hide") + SettingsMatch.HELP.keys
         entries = keys.map { k ->
             val text = strings.getValue(k)
             SettingsMatch.Entry(k, text.substringBefore('\n'), text.substringAfter('\n', "") + " " + SettingsMatch.CHOICES[k]?.let { arrays.getValue(it) }.orEmpty())
@@ -42,7 +42,7 @@ class SettingsMatchTest {
 
     @Test
     fun everySettingHasEverydayWords() {
-        val missing = entries.map { it.key }.filter { it !in SettingsMatch.KEYS }
+        val missing = entries.map { it.key }.filter { it !in SettingsMatch.KEYS && it !in SettingsMatch.HELP }
         assertEquals("settings nobody described in SettingsMatch.SAID", emptyList<String>(), missing)
         assertEquals("described but gone", emptyList<String>(), SettingsMatch.KEYS.filter { k -> entries.none { it.key == k } })
     }
@@ -76,7 +76,9 @@ class SettingsMatchTest {
         "bottom row apps" to "setting_focus_row_apps|setting_focus_row_pick|setting_focus_row_count", "black and white icons" to "setting_icon_style",
         "app names" to "setting_show_name_app_hover", "opens the wrong app" to "setting_flick_cancel",
         "accent colour" to "setting_highlight_color", "orange color" to "setting_highlight_color", "default launcher" to "setting_home_launcher",
-        "tutorial" to "tour_again", "how do i use this" to "tour_again", "letter color" to "setting_letter_color",
+        "tutorial" to "tour_again", "where is the intro" to "tour_again", "how do i choose the flick apps" to "setting_flick_apps", "add phone to flick" to "setting_flick_apps|setting_flick", "change joystick apps" to "setting_flick_apps|setting_flick",
+        "app drawer order" to "setting_sort_apps", "hide all apps" to "apps_hide|setting_focus_hide", "where are all my apps" to "help_apps", "app drawer" to "help_apps", "how to lock the phone" to "help_lock", "where are my widgets" to "help_widgets",
+        "read whatsapp without opening" to "setting_peek", "go back to last app" to "setting_tap_last", "uninstall" to "help_uninstall", "how do i use this" to "tour_again", "letter color" to "setting_letter_color",
         "line between apps" to "setting_letter_place", "letters too small" to "setting_letter_size", "swipe vibration" to "setting_pad_haptics",
         "search bar at the top" to "setting_search_bottom", "recently used" to "setting_recents", "screen time" to "setting_today_card|setting_halo_source",
         "calendar widget" to "setting_calendar_card", "password" to "setting_focus_code", "delete my data" to "setting_clear_usage|setting_suggestions_learned",
@@ -91,12 +93,27 @@ class SettingsMatchTest {
         assertTrue(missed.joinToString("\n") { "${it.first} -> ${find(it.first).take(4)}" }, missed.isEmpty())
     }
 
+    /** The answer about all your apps never pushes in front of a search for something to do with them. */
+    @Test
+    fun allAppsOnlyWhenThatIsTheQuestion() {
+        for (q in listOf("app drawer order", "sort app list", "hide all apps", "distracting apps list")) assertTrue("$q -> ${find(q).take(3)}", find(q).first() != "help_apps")
+        for (q in listOf("where are all my apps", "app list", "all apps", "full list of apps", "apps")) assertEquals(q, "help_apps", find(q).first())
+    }
+
     /** Written by someone who had not seen the word lists: the honest measure. */
     @Test
     fun searchesByAStranger() = stranger("settings-searches.tsv")
 
     @Test
     fun searchesByASecondStranger() = stranger("settings-searches-2.tsv")
+
+    /** Written by a third one, about everything new in 3.2.5 and about how to do things. */
+    @Test
+    fun searchesByAThirdStranger() = stranger("settings-searches-3.tsv")
+
+    /** And a fourth, after the words had been tuned on the third. */
+    @Test
+    fun searchesByAFourthStranger() = stranger("settings-searches-4.tsv")
 
     private fun stranger(file: String) {
         val lines = javaClass.classLoader!!.getResource(file)!!.readText().trim().lines().map { it.trim().split('\t') }

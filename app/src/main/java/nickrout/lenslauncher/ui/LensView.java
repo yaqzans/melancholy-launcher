@@ -58,7 +58,8 @@ public class LensView extends View implements GridAccessibility.Host {
     private Paint mPaintNewAppTag;
     private Paint mPaintHalo;
     private Paint mPaintHaloGap;
-    private Paint mPaintHaloGlow;
+    private Paint mPaintHaloGlow; // its colour and width; RingGlow draws it
+    private final RingGlow mRingGlow = new RingGlow();
     private int mHaloStyle = 0;
     private boolean mReducedMotion = false;
 
@@ -69,7 +70,6 @@ public class LensView extends View implements GridAccessibility.Host {
     private final Paint mPaintTrayEdge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF mTrayRect = new RectF();
     private final android.graphics.Path mTrayClip = new android.graphics.Path();
-    private final android.util.SparseArray<android.graphics.MaskFilter> mHaloBlurs = new android.util.SparseArray<>();
 
     private int mPageColor = 0; // Light mode: a solid warm page instead of the wallpaper (0 = wallpaper)
 
@@ -420,7 +420,6 @@ public class LensView extends View implements GridAccessibility.Host {
         invalidate();
     }
     private boolean mHaloFromSystem = false;
-    private float mHaloGlowBlur = -1f;
     private android.text.TextPaint mPaintGridName;
 
     private float mTouchX = -Float.MAX_VALUE;
@@ -462,6 +461,33 @@ public class LensView extends View implements GridAccessibility.Host {
 
         // the letter of the app under the magnifier (apps sorted by name), or null when there is none
         void onLensLetter(String letter);
+
+        // the magnifier has rested on this app for a moment (its place in the list), or -1 when it moved on or closed
+        void onRest(int index);
+    }
+
+    // ---- resting on an app: home may show its newest message
+    private static final long REST_MS = 350L;
+    private int mRestOn = -1;
+    private boolean mRested = false;
+    private final Runnable mRest = new Runnable() {
+        @Override
+        public void run() {
+            if (mLensListener == null || mRestOn < 0 || !mMoving || mPicturing || mPickListener != null) return;
+            mRested = true;
+            mLensListener.onRest(mRestOn);
+        }
+    };
+
+    private void noteRest(int index) {
+        if (index == mRestOn) return;
+        mRestOn = index;
+        removeCallbacks(mRest);
+        if (mRested) {
+            mRested = false;
+            if (mLensListener != null) mLensListener.onRest(-1);
+        }
+        if (index >= 0) postDelayed(mRest, REST_MS);
     }
 
     private LensListener mLensListener;
@@ -531,7 +557,8 @@ public class LensView extends View implements GridAccessibility.Host {
     public void setLightWallpaper(boolean light) {
         mLightInk = light;
         int ink = nickrout.lenslauncher.util.Ink.inkFor(light);
-        nickrout.lenslauncher.util.Ink.recolor(ink, mPaintGridName, mPaintHalo, mPaintHaloGlow, mPaintTravelDot, mPaintTravelRing);
+        nickrout.lenslauncher.util.Ink.recolor(ink, mPaintGridName, mPaintHalo, mPaintHaloGlow, mPaintTravelDot, mPaintTravelRing,
+                mPaintText); // the app's name over the magnifier too: white was lost on a light page
         mPaintCross.setColor(ink);
         mPaintHaloGap.setColor(light ? Color.argb(217, 255, 255, 255) : Color.argb(217, 0, 0, 0));
         mPaintGridName.setShadowLayer(LensCalculator.convertDpToPixel(2f, getContext()), 0, 0,
@@ -558,6 +585,8 @@ public class LensView extends View implements GridAccessibility.Host {
         }
         clearAnimation();
         mJoystickDriving = true;
+        mReachStart = android.os.SystemClock.uptimeMillis();
+        prepareLean();
         if (mTouchX < 0 || mTouchY < 0 || !mGridArea.contains(mTouchX, mTouchY)) {
             if (mGridArea.isEmpty()) {
                 mTouchX = getWidth() / 2f;
@@ -614,7 +643,8 @@ public class LensView extends View implements GridAccessibility.Host {
         float magnetSpeed = 0.25f + 0.02f * level;   // dp per ms: faster than this, no pull at all
         float magnetStrength = 0.07f * level;        // share of the distance to the centre, per move
         if (magnet && speed < magnetSpeed && move > 0f && y >= mGridArea.top) {
-            float[] c = nearestIconCentre(x, y);
+            RectF lit = mLeaned && restRect(mSelectIndex, mLitRect) ? mLitRect : null; // pull towards the app that is lit
+            float[] c = lit == null ? nearestIconCentre(x, y) : new float[]{lit.centerX(), lit.centerY()};
             if (c != null) {
                 float px = (c[0] - x) * magnetStrength * (1f - speed / magnetSpeed);
                 float py = (c[1] - y) * magnetStrength * (1f - speed / magnetSpeed);
@@ -684,6 +714,67 @@ public class LensView extends View implements GridAccessibility.Host {
         }
         float shift = yi == rows - 1 ? lastRowShift(g) : 0f;
         return new float[]{x0 + xi * stepX + shift, y0 + yi * stepY};
+    }
+
+    // ---- the empty space between icons leans towards the apps you open more (util/Lean.kt), joystick only: a finger
+    // covers the icons it aims at and already lands right
+    private float[] mHeadStart = new float[0];
+    private boolean mLeaned = false; // the lit app was not the nearest one
+    private final RectF mLitRect = new RectF();
+    private long mReachStart = 0L;
+
+    // once per reach, not per frame. Apps you are holding back (focus hours, a used-up limit, cool-down) get nothing
+    private void prepareLean() {
+        mLeaned = false;
+        int n = mApps == null ? 0 : Math.min(mApps.size(), mIdentifiers.length);
+        mHeadStart = new float[n];
+        if (mPickListener != null || !mSettings.getBoolean(Settings.KEY_FAVOUR_USED)) return;
+        int total = UsageTracker.totalOpens();
+        for (int i = 0; i < n; i++) {
+            float h = nickrout.lenslauncher.util.Lean.headStart(UsageTracker.opens(mIdentifiers[i]), total);
+            if (h <= 0f) continue;
+            String pkg = mApps.get(i).getPackageName().toString();
+            if (!mCooling.contains(pkg) && (mFocusFaded == null || !mFocusFaded.contains(pkg))) mHeadStart[i] = h;
+        }
+    }
+
+    // A cell's size on screen as Lean.score counts it. The magnifier squeezes distances the further out they are, so this is
+    // taken where the border is, half a cell out: the border then moves as far as it was tested to, at any zoom
+    private float leanCell(float step, float distortion) {
+        float near = fromLens(0.4f * step, distortion), half = fromLens(0.5f * step, distortion), far = fromLens(0.6f * step, distortion);
+        return Math.max(1f, (float) Math.sqrt(2f * half * (far - near) / 0.2f));
+    }
+
+    private float fromLens(float away, float distortion) {
+        return Math.abs(LensCalculator.shiftPoint(mTouchX, mTouchX + away, getWidth(), mAnimationMultiplier, distortion) - mTouchX);
+    }
+
+    // one line for Settings › Magnifier › Your speed: how long it took and where you let go, never which app
+    private void noteReach(nickrout.lenslauncher.util.Aim.End end) {
+        if (mPickListener != null || mPicturing) return;
+        if (end == nickrout.lenslauncher.util.Aim.End.OPENED && mSelectIndex < mApps.size()
+                && nickrout.lenslauncher.util.FocusHours.blocks(getContext(), mApps.get(mSelectIndex).getPackageName().toString())) {
+            return; // held back by focus hours or a limit: the pause screen comes, no app opens
+        }
+        float dx = 0f, dy = 0f;
+        if (end == nickrout.lenslauncher.util.Aim.End.OPENED && mGridCache != null && restRect(mSelectIndex, mLitRect)) {
+            dx = (mTouchX - mLitRect.centerX()) / (mGridCache.getItemSize() + mGridCache.getSpacingHorizontal());
+            dy = (mTouchY - mLitRect.centerY()) / (mGridCache.getItemSize() + mGridCache.getSpacingVertical());
+        }
+        nickrout.lenslauncher.util.Aim.letGo(getContext(), new nickrout.lenslauncher.util.Aim.Try(System.currentTimeMillis(),
+                mJoystickDriving ? nickrout.lenslauncher.util.Aim.How.JOYSTICK : nickrout.lenslauncher.util.Aim.How.FINGER,
+                android.os.SystemClock.uptimeMillis() - mReachStart, end, mLeaned && mJoystickDriving, dx, dy, false));
+    }
+
+    /** A tap or a flick, not aiming: the magnifier shrinks back from wherever it got to, and nothing under it opens. */
+    public void joystickLeave() {
+        if (!mMoving || !mJoystickDriving) return;
+        mAnimationHiding = true;
+        mSelectIndex = -1;
+        mRectToSelect = null;
+        mLeaned = false;
+        startAnimation(new LensAnimation(false));
+        mMoving = false;
     }
 
     public void joystickEnd() {
@@ -762,6 +853,7 @@ public class LensView extends View implements GridAccessibility.Host {
         buildLetters();
         refreshFavourites();
         reloadFree();
+        if (mJoystickDriving) prepareLean(); // an app came or went mid-reach: the head starts go by place in this list
         invalidate();
     }
 
@@ -879,6 +971,8 @@ public class LensView extends View implements GridAccessibility.Host {
         mPaintGridName = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         mPaintGridName.setTextAlign(Paint.Align.CENTER);
         mPaintLetter.setTextAlign(Paint.Align.CENTER);
+        mPaintLetter.setHinting(Paint.HINTING_OFF); // nothing to see at phone sharpness, and most of a size's memory
+        mPaintLetter.setSubpixelText(true);
         mPaintLetter.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         mPaintGridName.setTextSize(LensCalculator.convertDpToPixel(9f, getContext()));
         mPaintGridName.setColor(Color.argb(210, 245, 245, 247));
@@ -995,6 +1089,7 @@ public class LensView extends View implements GridAccessibility.Host {
                         return false; // outside the tray: the finger does nothing here, the joystick is for that
                     }
                     mFingerDriving = true;
+                    mReachStart = android.os.SystemClock.uptimeMillis();
                     if (mVelocity != null) mVelocity.recycle();
                     mVelocity = android.view.VelocityTracker.obtain();
                     mVelocity.addMovement(event);
@@ -1103,17 +1198,6 @@ public class LensView extends View implements GridAccessibility.Host {
     // Favourites (held in the app list > Add to favourites) wear a gold mark, outside where the usage ring sits
     private boolean[] mFavourite = new boolean[0];
     private int mFavMark = Settings.DEFAULT_FAV_MARK;
-    private final Paint mPaintFavGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final android.util.SparseArray<android.graphics.MaskFilter> mFavBlurs = new android.util.SparseArray<>();
-
-    private android.graphics.MaskFilter favBlur(int px) {
-        android.graphics.MaskFilter f = mFavBlurs.get(px);
-        if (f == null) {
-            f = new android.graphics.BlurMaskFilter(Math.max(1, px), android.graphics.BlurMaskFilter.Blur.NORMAL);
-            mFavBlurs.put(px, f);
-        }
-        return f;
-    }
     private final Paint mPaintFav = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF mFavOval = new RectF();
     private final android.util.SparseArray<android.graphics.PathEffect> mFavDashes = new android.util.SparseArray<>();
@@ -1164,18 +1248,10 @@ public class LensView extends View implements GridAccessibility.Host {
         }
         if (mFavMark == 3) {
             // gold glow: light that fades out from the ring. A wide faint halo, a closer brighter one, then a fine ring.
-            // Blur filters are quantised and reused, like the white ring's glow.
-            mPaintFavGlow.set(mPaintFav);
-            int wide = Math.max(1, Math.round(radius * 0.11f));
-            int near = Math.max(1, Math.round(radius * 0.05f));
-            mPaintFavGlow.setMaskFilter(favBlur(wide * 2));
-            mPaintFavGlow.setStrokeWidth(stroke * 4.5f);
-            mPaintFavGlow.setAlpha(mLightInk ? 45 : 110); // on a light tray the halo is kept faint, or it smears
-            canvas.drawCircle(cx, cy, radius, mPaintFavGlow);
-            mPaintFavGlow.setMaskFilter(favBlur(near * 2));
-            mPaintFavGlow.setStrokeWidth(stroke * 2f);
-            mPaintFavGlow.setAlpha(mLightInk ? 90 : 200);
-            canvas.drawCircle(cx, cy, radius, mPaintFavGlow);
+            int gold = mPaintFav.getColor();
+            // on a light tray the halo is kept faint, or it smears
+            mRingGlow.draw(canvas, cx, cy, radius, stroke * 4.5f, radius * 0.22f, gold, mLightInk ? 45 : 110);
+            mRingGlow.draw(canvas, cx, cy, radius, stroke * 2f, radius * 0.10f, gold, mLightInk ? 90 : 200);
             mPaintFav.setStrokeWidth(stroke * 0.8f);
         }
         canvas.drawCircle(cx, cy, radius, mPaintFav);
@@ -1332,12 +1408,17 @@ public class LensView extends View implements GridAccessibility.Host {
         int rows = (n + cols - 1) / cols;
         float cellW = 78f * d, cellH = 92f * d, pad = 18f * d, title = 34f * d;
         float w = cols * cellW + 2 * pad, h = rows * cellH + title + 2 * pad;
+        // a box with one or two apps is narrower than its name and the Edit button together: widen it, icons centred
+        folderTitlePaint();
+        float edit = mOnArrange != null && !byJoystick ? mPaintFolderText.measureText(getContext().getString(R.string.free_edit)) + 40f * d : 0f;
+        w = Math.min(Math.max(w, 40f * d + mPaintFolderText.measureText(g.name.toUpperCase(java.util.Locale.getDefault())) + edit), Math.max(w, getWidth() - 32f * d));
+        float side = (w - cols * cellW) / 2f;
         float cx = getWidth() / 2f;
         float cy = Math.max(mGridArea.top + h / 2f, Math.min(mGridArea.bottom - h / 2f, (mGridArea.top + mGridArea.bottom) / 2f));
         mFolderPanel.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
         float icon = 54f * d;
         for (int k = 0; k < mFolderApps.size(); k++) {
-            float x = mFolderPanel.left + pad + (k % cols) * cellW + cellW / 2f;
+            float x = mFolderPanel.left + side + (k % cols) * cellW + cellW / 2f;
             float y = mFolderPanel.top + pad + title + (k / cols) * cellH + icon / 2f + 6f * d;
             mFolderRects.add(new RectF(x - icon / 2f, y - icon / 2f, x + icon / 2f, y + icon / 2f));
         }
@@ -1413,6 +1494,12 @@ public class LensView extends View implements GridAccessibility.Host {
         return true;
     }
 
+    private void folderTitlePaint() {
+        mPaintFolderText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        mPaintFolderText.setTextSize(13f * getResources().getDisplayMetrics().density);
+        mPaintFolderText.setLetterSpacing(0.08f);
+    }
+
     private void drawFolder(Canvas canvas) {
         if (mOpenGroup == null) return;
         float d = getResources().getDisplayMetrics().density;
@@ -1429,13 +1516,15 @@ public class LensView extends View implements GridAccessibility.Host {
         mPaintFolder.setStrokeWidth(1.5f * d);
         mPaintFolder.setColor((c & 0x00FFFFFF) | 0xC8000000);
         canvas.drawRoundRect(mFolderPanel, radius, radius, mPaintFolder);
-        mPaintFolderText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        mPaintFolderText.setTextSize(13f * d);
-        mPaintFolderText.setLetterSpacing(0.08f);
+        folderTitlePaint();
         mPaintFolderText.setColor(c);
         mPaintFolderText.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(mOpenGroup.name.toUpperCase(java.util.Locale.getDefault()), mFolderPanel.left + 20f * d, mFolderPanel.top + 32f * d, mPaintFolderText);
-        if (mOnArrange != null && !mFolderByJoystick) {
+        boolean withEdit = mOnArrange != null && !mFolderByJoystick;
+        float room = mFolderPanel.width() - 40f * d - (withEdit ? mPaintFolderText.measureText(getContext().getString(R.string.free_edit)) + 24f * d : 0f);
+        CharSequence name = android.text.TextUtils.ellipsize(mOpenGroup.name.toUpperCase(java.util.Locale.getDefault()), mPaintFolderText, room,
+                android.text.TextUtils.TruncateAt.END);
+        canvas.drawText(name, 0, name.length(), mFolderPanel.left + 20f * d, mFolderPanel.top + 32f * d, mPaintFolderText);
+        if (withEdit) {
             // Edit: straight to the arrange screen
             String edit = getContext().getString(R.string.free_edit);
             mPaintFolderText.setTextAlign(Paint.Align.RIGHT);
@@ -1595,12 +1684,18 @@ public class LensView extends View implements GridAccessibility.Host {
         }
     }
 
+    // The magnifier gives every letter a new size every frame, and Android keeps a font of its own for each size it has seen
+    // (up to 2,048, about 100 KB each with hinting: 300 MB on one phone). Half-pixel steps make that a few dozen
+    private void setLetterSize(float size) {
+        mPaintLetter.setTextSize(Math.max(1f, Math.round(size * 2f) / 2f));
+    }
+
     /** Sets up mPaintLetter for this icon size and style, and works out where the letter (and its line) go. */
     private void measureLetter(RectF rect, int index) {
         float w = rect.width(), r = w / 2f, cx = rect.centerX(), cy = rect.centerY();
         float size = w * mLetterScale * (mLetterStyle == 0 ? 0.40f : mLetterStyle == 1 ? 0.50f : mLetterStyle == 2 ? 0.78f
                 : mLetterStyle == 3 ? 0.34f : 0.38f);
-        mPaintLetter.setTextSize(size);
+        setLetterSize(size);
         mPaintLetter.setTypeface(Typeface.create("sans-serif-medium", mLetterStyle == 1 || mLetterStyle == 2 || mLetterStyle == 4
                 ? Typeface.BOLD : Typeface.NORMAL));
         // a circle the letter (with its outline), or the badge, fits in
@@ -1634,7 +1729,7 @@ public class LensView extends View implements GridAccessibility.Host {
                 size = cap / 0.72f;
                 half = cap / 2f;
             }
-            mPaintLetter.setTextSize(size);
+            setLetterSize(size);
             // the launcher's own type: the clock is thin, the date regular, so the letter is a light weight, not bold
             mPaintLetter.setTypeface(Typeface.create(mLetterStyle == 1 || mLetterStyle == 2 ? "sans-serif-medium" : "sans-serif",
                     mLetterStyle == 1 || mLetterStyle == 2 ? Typeface.BOLD : Typeface.NORMAL));
@@ -1662,7 +1757,7 @@ public class LensView extends View implements GridAccessibility.Host {
             float fit = fitLetter(tall, room);
             size *= fit;
             tall *= fit;
-            mPaintLetter.setTextSize(size);
+            setLetterSize(size);
             mLx = cx;
             float at = Math.min(start + tall, Math.max((start + end) / 2f, end - tall));
             // nearer its own app than the next row's, or it reads as that one's letter; only its own rings push it out
@@ -1683,7 +1778,7 @@ public class LensView extends View implements GridAccessibility.Host {
         float fit = fitLetter(half, room);
         size *= fit;
         half *= fit;
-        mPaintLetter.setTextSize(size);
+        setLetterSize(size);
         float d = (mLetterLine ? reach + gap + len + gap : mLetterStyle == 3 ? reach + pad : start) + half;
         d = Math.min(d, far);
         // clear of the app to the left and the one above as well; the meeting point is the safest place there is
@@ -1963,6 +2058,8 @@ public class LensView extends View implements GridAccessibility.Host {
     // usage ring on that app and never reaches past it, so nothing else on home has to move. It comes up once, stays a few
     // seconds and goes: a hint in the background, not something that asks for attention.
     private String mSuggested = null;
+    private long mRingStay = RING_STAY_MS;
+    private Runnable mSuggestInside = null; // open this chat rather than the app
     private String mSuggestedWhy = null; // "first thing in the day", said with the name under the magnifier
     private long mSuggestedSince = 0;
     private Runnable mSuggestSeen = null;
@@ -1987,6 +2084,11 @@ public class LensView extends View implements GridAccessibility.Host {
 
     /** Show the ring on [pkg] once. [seen] runs when it has been on screen long enough to be seen. */
     public void showSuggestion(String pkg, String why, Runnable seen) {
+        showSuggestion(pkg, why, seen, false, null);
+    }
+
+    /** [longer]: a habit you confirmed is overdue, the ring waits for you. [inside]: letting go on it opens this instead (one chat); [why] says so. */
+    public void showSuggestion(String pkg, String why, Runnable seen, boolean longer, Runnable inside) {
         if (mSuggested != null) {
             if (mSuggested.equals(pkg)) return; // on its way already
             endSuggestion();
@@ -1995,9 +2097,11 @@ public class LensView extends View implements GridAccessibility.Host {
         mSuggested = pkg;
         mSuggestedWhy = why;
         mSuggestSeen = seen;
+        mSuggestInside = inside;
+        mRingStay = longer ? RING_STAY_MS * 4 : RING_STAY_MS;
         mSuggestedSince = android.os.SystemClock.uptimeMillis();
         removeCallbacks(mSuggestEnd);
-        postDelayed(mSuggestEnd, RING_IN_MS + RING_STAY_MS + RING_OUT_MS);
+        postDelayed(mSuggestEnd, RING_IN_MS + mRingStay + RING_OUT_MS);
         invalidate();
     }
 
@@ -2010,6 +2114,7 @@ public class LensView extends View implements GridAccessibility.Host {
         mSuggested = null;
         mSuggestedWhy = null;
         mSuggestSeen = null;
+        mSuggestInside = null;
         invalidate();
         if (long_ && seen != null) seen.run();
     }
@@ -2025,7 +2130,7 @@ public class LensView extends View implements GridAccessibility.Host {
         if (mPicturing || mReducedMotion) return 1f;
         long t = android.os.SystemClock.uptimeMillis() - mSuggestedSince;
         if (t < RING_IN_MS) return t / (float) RING_IN_MS;
-        return Math.max(0f, Math.min(1f, (RING_IN_MS + RING_STAY_MS + RING_OUT_MS - t) / (float) RING_OUT_MS));
+        return Math.max(0f, Math.min(1f, (RING_IN_MS + mRingStay + RING_OUT_MS - t) / (float) RING_OUT_MS));
     }
 
     /** The ring stands in for the usage ring now (they change over half way through the fade). */
@@ -2066,8 +2171,8 @@ public class LensView extends View implements GridAccessibility.Host {
         long t = android.os.SystemClock.uptimeMillis() - mSuggestedSince;
         if (strength < 1f) {
             postInvalidateOnAnimation();
-        } else if (t < RING_IN_MS + RING_STAY_MS) {
-            postInvalidateDelayed(RING_IN_MS + RING_STAY_MS - t); // nothing moves until it starts to go
+        } else if (t < RING_IN_MS + mRingStay) {
+            postInvalidateDelayed(RING_IN_MS + mRingStay - t); // nothing moves until it starts to go
         }
     }
 
@@ -2310,6 +2415,7 @@ public class LensView extends View implements GridAccessibility.Host {
     private void releaseLens() {
         mAnimationHiding = true; // stops the next frame from changing the selection before the animation starts
         if (mCancelArmed) {
+            noteReach(nickrout.lenslauncher.util.Aim.End.CANCELLED);
             mSelectIndex = -1;
             mRectToSelect = null;
             if (mSettings.getBoolean(Settings.KEY_VIBRATE_APP_LAUNCH)) {
@@ -2323,8 +2429,11 @@ public class LensView extends View implements GridAccessibility.Host {
                 mSelectIndex = -1; // lifted on a box: open it
                 openFolder(box, false);
             } else if (mSelectIndex >= 0) {
+                noteReach(nickrout.lenslauncher.util.Aim.End.OPENED);
                 launchApp();
                 mLaunched = true;
+            } else {
+                noteReach(nickrout.lenslauncher.util.Aim.End.NOTHING);
             }
         }
         startAnimation(new LensAnimation(false));
@@ -2427,6 +2536,10 @@ public class LensView extends View implements GridAccessibility.Host {
         int nearestIndex = -1;
         RectF previousRect = null; // where the currently selected app is drawn this frame
         float nearestDistance = Float.MAX_VALUE;
+        int plainNearest = -1; // without anyone's head start
+        float plainDistance = Float.MAX_VALUE;
+        final float leanCell = mJoystickDriving ? leanCell(Math.min(grid.getItemSize() + grid.getSpacingHorizontal(),
+                grid.getItemSize() + grid.getSpacingVertical()), distortion) : 1f;
         RectF nearestRect = null;
         int selectIndex = -1;
         mRectToSelect = null;
@@ -2479,6 +2592,12 @@ public class LensView extends View implements GridAccessibility.Host {
                             mRectToSelect = new RectF(rect);
                         } else if (mJoystickDriving && currentItem <= grid.getItemCount()) {
                             float distance = (float) LensCalculator.calculateDistance(mTouchX, rect.centerX(), mTouchY, rect.centerY());
+                            if (distance < plainDistance) {
+                                plainDistance = distance;
+                                plainNearest = currentIndex;
+                            }
+                            distance = nickrout.lenslauncher.util.Lean.score(distance, leanCell,
+                                    currentIndex < mHeadStart.length ? mHeadStart[currentIndex] : 0f);
                             if (distance < nearestDistance) {
                                 nearestDistance = distance;
                                 nearestIndex = currentIndex;
@@ -2507,6 +2626,7 @@ public class LensView extends View implements GridAccessibility.Host {
         drawQueuedLetters(canvas);
         drawIdle(canvas);
 
+        boolean held = false; // kept from the frame before, not picked in this one
         if (mMoving && !mAnimationHiding && mSelectIndex >= 0 && selectIndex != mSelectIndex && previousRect != null
                 && !(mTouchY < cancelLine())) { // never hold on to an app while the finger is in the cancel zone
             // hysteresis: stay on the current app until the finger is clearly past its edge (no flicker)
@@ -2514,6 +2634,7 @@ public class LensView extends View implements GridAccessibility.Host {
             float pad = previousRect.width() * 0.18f;
             sticky.inset(-pad, -pad);
             if (sticky.contains(mTouchX, mTouchY)) {
+                held = true;
                 selectIndex = mSelectIndex;
                 mRectToSelect = previousRect;
                 mInsideRect = true;
@@ -2540,6 +2661,15 @@ public class LensView extends View implements GridAccessibility.Host {
             selectIndex = nearestIndex;
             mRectToSelect = new RectF(nearestRect);
         }
+        if (!mAnimationHiding) {
+            // a head start made the choice, not the hold above and not the crosshair being right on the icon
+            if (!held) {
+                mLeaned = mJoystickDriving && selectIndex >= 0 && plainNearest >= 0 && selectIndex != plainNearest
+                        && selectIndex < mHeadStart.length && plainNearest < mHeadStart.length
+                        && mHeadStart[selectIndex] > mHeadStart[plainNearest]
+                        && !(mRectToSelect != null && mRectToSelect.contains(mTouchX, mTouchY));
+            }
+        }
 
         if (selectIndex >= 0) {
             if (selectIndex != mSelectIndex) {
@@ -2554,6 +2684,7 @@ public class LensView extends View implements GridAccessibility.Host {
         if (!mAnimationHiding) {
             mSelectIndex = selectIndex;
         }
+        if (mDrawType == DrawType.APPS && !mPicturing) noteRest(mMoving && !mAnimationHiding ? mSelectIndex : -1);
 
         if (mDrawType == DrawType.APPS) {
             performHoverVibration();
@@ -2805,6 +2936,20 @@ public class LensView extends View implements GridAccessibility.Host {
         mExCool = nearestApp(cx + dx, cy + dx);
     }
 
+    /** The settings (by name) behind the marks this app wears in the picture, the most special first. */
+    public java.util.List<String> marksOn(int index) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (index < 0 || index >= mApps.size()) return out;
+        if (hasNotifDot(index)) java.util.Collections.addAll(out, "setting_notification_dots", "setting_peek");
+        if (isNewApp(index)) out.add("setting_show_new_app_tag");
+        if (ringOn(index)) java.util.Collections.addAll(out, "setting_suggestions", "setting_suggestions_learned");
+        if (hasFavMark(index)) out.add("setting_fav_mark");
+        if (haloIntensity(index) > 0f) java.util.Collections.addAll(out, "setting_usage_rings", "setting_halo_style", "setting_halo_source");
+        if (index == mExCool && mSettings.getBoolean(Settings.KEY_COOL_DOWN)) out.add("setting_cool_down");
+        if (mLettersOn && index < mLetterStart.length && mLetterStart[index]) java.util.Collections.addAll(out, "setting_tray_letters", "setting_letter_style", "setting_letter_place", "setting_letter_color", "setting_letter_size");
+        return out;
+    }
+
     public void endPicture() {
         if (mAnimationMultiplier != mWasOpen) notifyLensProgress(mWasOpen);
         mPicturing = false;
@@ -2952,20 +3097,7 @@ public class LensView extends View implements GridAccessibility.Host {
             canvas.drawCircle(cx, cy, r + gapW / 2f + 0.5f, mPaintHaloGap);
         }
         if (glow) {
-            // every magnified icon has its own radius: quantise the blur to 2px steps and reuse the filters,
-            // instead of building a new one for nearly every halo every frame
-            int step = Math.max(1, Math.round(r * 0.08f));
-            android.graphics.MaskFilter f = mHaloBlurs.get(step);
-            if (f == null) {
-                f = new android.graphics.BlurMaskFilter(step * 2f, android.graphics.BlurMaskFilter.Blur.NORMAL);
-                mHaloBlurs.put(step, f);
-            }
-            if (mHaloGlowBlur != step) {
-                mPaintHaloGlow.setMaskFilter(f);
-                mHaloGlowBlur = step;
-            }
-            mPaintHaloGlow.setAlpha((int) (230f * alpha));
-            canvas.drawCircle(cx, cy, radius, mPaintHaloGlow);
+            mRingGlow.draw(canvas, cx, cy, radius, mPaintHaloGlow.getStrokeWidth(), r * 0.16f, mPaintHaloGlow.getColor(), (int) (230f * alpha));
         }
         mPaintHalo.setAlpha((int) (255f * alpha));
         if (mHaloStyle == 3) {
@@ -3114,6 +3246,11 @@ public class LensView extends View implements GridAccessibility.Host {
             mPickListener.onPick(mSelectIndex, mTouchX, mTouchY, mJoystickDriving);
             return;
         }
+        // only when its name was there to read, so you knew what would open
+        if (mSuggestInside != null && ringOn(mSelectIndex) && mMoving && mSettings.getBoolean(Settings.KEY_SHOW_NAME_APP_HOVER)) {
+            mSuggestInside.run();
+            return;
+        }
         if (mPackageManager != null && mApps != null && mSelectIndex >= 0 && mSelectIndex < mApps.size()) {
             AppUtil.launchComponent(
                     getContext(),
@@ -3129,6 +3266,7 @@ public class LensView extends View implements GridAccessibility.Host {
     private class LensAnimation extends Animation {
 
         private boolean mShow;
+        private final float mFrom = mAnimationMultiplier; // closing starts from where it is, also when it was still opening
 
         public LensAnimation(boolean show) {
             mShow = show;
@@ -3163,7 +3301,7 @@ public class LensView extends View implements GridAccessibility.Host {
                                 getResources().getDimension(R.dimen.shadow_text),
                                 getResources().getDimension(R.dimen.shadow_text),
                                 getResources().getDimension(R.dimen.shadow_text),
-                                ContextCompat.getColor(getContext(), R.color.colorShadow));
+                                mLightInk ? Color.argb(160, 255, 255, 255) : ContextCompat.getColor(getContext(), R.color.colorShadow));
                     }
                 }
 
@@ -3183,11 +3321,12 @@ public class LensView extends View implements GridAccessibility.Host {
                 mPaintTouchSelection.setAlpha((int) (255.0f * interpolatedTime));
                 mPaintText.setAlpha((int) (255.0f * interpolatedTime));
             } else {
-                mAnimationMultiplier = 1.0f - interpolatedTime;
-                notifyLensProgress(1.0f - interpolatedTime);
+                float left = mFrom * (1.0f - interpolatedTime);
+                mAnimationMultiplier = left;
+                notifyLensProgress(Math.min(1f, left));
                 mPaintTouchSelection.setColor(Color.parseColor(mSettings.getString(Settings.KEY_HIGHLIGHT_COLOR)));
-                mPaintTouchSelection.setAlpha((int) (255.0f * (1.0f - interpolatedTime)));
-                mPaintText.setAlpha((int) (255.0f * (1.0f - interpolatedTime)));
+                mPaintTouchSelection.setAlpha((int) (255.0f * Math.min(1f, left)));
+                mPaintText.setAlpha((int) (255.0f * Math.min(1f, left)));
             }
             postInvalidate();
         }

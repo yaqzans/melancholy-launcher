@@ -143,7 +143,9 @@ public class SettingsActivity extends BaseActivity
                 finish(); // keeps the fade-out; predictive back skips onBackPressed on Android 16
             }
         });
+        nickrout.lenslauncher.util.Changes.look(this); // what is saved now: anything different later is a change
         setupSearch();
+        openAsked(getIntent());
         // where you left it, unless something asked for a page
         final int startTab = getIntent().getIntExtra(EXTRA_PAGE, nickrout.lenslauncher.util.SettingsPlace.tab(this, FragmentPagerAdapter.NUM_PAGES));
         // only once the pager has been laid out: started on a later page it loses count, and the first page then comes up empty
@@ -187,13 +189,16 @@ public class SettingsActivity extends BaseActivity
 
     // ---- your home, drawn by home itself, above the settings: every switch, slider and colour shows what it did at once
     private final android.util.SparseArray<android.view.View> mPictureCards = new android.util.SparseArray<>(); // by page
+    private final long mOpenedAt = android.os.SystemClock.uptimeMillis();
     private String mPictureKey = Settings.KEY_HOME_STYLE; // the look changed last: the close-up shows that part
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener mLookChanged =
             new android.content.SharedPreferences.OnSharedPreferenceChangeListener() {
                 @Override
                 public void onSharedPreferenceChanged(android.content.SharedPreferences prefs, String key) {
+                    if (key != null && nickrout.lenslauncher.util.Changes.OF.containsKey(key)) noteChange();
                     if (key != null && HomePicture.spotOf(key) != null) {
-                        mPictureKey = key;
+                        // the first time ever, filling in the switches writes their defaults: nothing you changed
+                        if (android.os.SystemClock.uptimeMillis() - mOpenedAt > 500L) mPictureKey = key;
                         redrawHomePicture(220L); // after the switch has finished sliding
                     }
                 }
@@ -204,6 +209,12 @@ public class SettingsActivity extends BaseActivity
         HomePictureView picture = card.findViewById(R.id.home_picture);
         picture.setPictureHeight((int) (156 * getResources().getDisplayMetrics().density));
         picture.setSteady(true);
+        picture.setOnThing(new HomePictureView.OnThing() {
+            @Override
+            public void tapped(HomePicture.Thing thing) {
+                showThing(thing);
+            }
+        });
         card.findViewById(R.id.home_picture_fold).setOnClickListener(new android.view.View.OnClickListener() {
             @Override
             public void onClick(android.view.View v) {
@@ -228,6 +239,7 @@ public class SettingsActivity extends BaseActivity
             android.view.View card = mPictureCards.valueAt(i);
             card.setVisibility(there ? android.view.View.VISIBLE : android.view.View.GONE);
             card.findViewById(R.id.home_picture).setVisibility(there && open ? android.view.View.VISIBLE : android.view.View.GONE);
+            ((android.widget.TextView) card.findViewById(R.id.home_picture_title)).setText(open ? R.string.preview_title_open : R.string.preview_title);
             ((android.widget.TextView) card.findViewById(R.id.home_picture_fold_text)).setText(open ? R.string.preview_hide : R.string.preview_show);
         }
         redrawHomePicture(60L);
@@ -265,6 +277,7 @@ public class SettingsActivity extends BaseActivity
     @Override
     protected void onResume() {
         super.onResume();
+        nickrout.lenslauncher.util.Changes.look(this, android.os.SystemClock.uptimeMillis() - mOpenedAt < 700L); // changed on a page of its own, or on home
         android.preference.PreferenceManager.getDefaultSharedPreferences(this).registerOnSharedPreferenceChangeListener(mLookChanged);
         showHomePicture(); // home may have changed, or be there now
     }
@@ -278,7 +291,13 @@ public class SettingsActivity extends BaseActivity
 
     // ---- search: type, tap a result, land on the setting (it flashes once)
     private java.util.List<SettingsSearch.Hit> mHits = new java.util.ArrayList<>();
+    private java.util.List<Deeds.Deed> mDeeds = new java.util.ArrayList<>(); // things the search can do, above what it found
     private String mQuery = "";
+    private String mMissed = ""; // a search that found nothing that fits: the setting changed next was meant
+    private long mMissedAt = 0L;
+
+    /** Open Settings on this one setting (its string resource's name). */
+    public static final String EXTRA_FIND = "find";
 
     private void setupSearch() {
         final android.widget.EditText field = findViewById(R.id.settings_search);
@@ -286,12 +305,13 @@ public class SettingsActivity extends BaseActivity
         final android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() {
             @Override
             public int getCount() {
-                return mHits.isEmpty() && mQuery.trim().length() > 0 ? 1 : mHits.size(); // one line that says so when nothing fits
+                int n = mDeeds.size() + mHits.size();
+                return n == 0 && mQuery.trim().length() > 0 ? 1 : n; // one line that says so when nothing fits
             }
 
             @Override
             public Object getItem(int position) {
-                return mHits.isEmpty() ? null : mHits.get(position);
+                return position < mDeeds.size() ? mDeeds.get(position) : mHits.isEmpty() ? null : mHits.get(position - mDeeds.size());
             }
 
             @Override
@@ -301,23 +321,32 @@ public class SettingsActivity extends BaseActivity
 
             @Override
             public android.view.View getView(int position, android.view.View convert, android.view.ViewGroup parent) {
-                if (mHits.isEmpty()) {
+                Object what = getItem(position);
+                if (what == null) {
                     android.widget.TextView none = new android.widget.TextView(SettingsActivity.this);
                     float d = getResources().getDisplayMetrics().density;
                     none.setPadding((int) (20 * d), (int) (20 * d), (int) (20 * d), (int) (20 * d));
-                    none.setText(R.string.search_none);
+                    none.setText(nickrout.lenslauncher.util.Ask.isUndo(mQuery) ? R.string.do_undo_none : R.string.search_none);
                     none.setTextSize(15);
                     none.setTextColor(androidx.core.content.ContextCompat.getColor(SettingsActivity.this, R.color.panelMute));
                     return none;
                 }
-                SettingsSearch.Hit hit = mHits.get(position);
-                return SettingsSearch.INSTANCE.row(SettingsActivity.this, hit, mQuery, SettingsSearch.valueOf(pageView(hit.getPage()), hit),
-                        convert instanceof android.widget.LinearLayout ? convert : null);
+                if (what instanceof Deeds.Deed) {
+                    Deeds.Deed deed = (Deeds.Deed) what;
+                    return SettingsSearch.INSTANCE.row(SettingsActivity.this, deed.getNote() ? "" : getString(R.string.search_do), deed.getTitle(), deed.getLine(), null, convert, null);
+                }
+                return resultRow((SettingsSearch.Hit) what, ((SettingsSearch.Hit) what).getSection(), mQuery, convert, new Runnable() {
+                    @Override
+                    public void run() {
+                        SettingsSearch.picked(SettingsActivity.this, (SettingsSearch.Hit) what, mQuery);
+                        notifyDataSetChanged(); // another result may depend on it
+                    }
+                });
             }
 
             @Override
             public boolean isEnabled(int position) {
-                return !mHits.isEmpty();
+                return getItem(position) != null;
             }
         };
         results.setAdapter(adapter);
@@ -333,9 +362,22 @@ public class SettingsActivity extends BaseActivity
             @Override
             public void afterTextChanged(android.text.Editable s) {
                 mQuery = s.toString();
-                mHits = SettingsSearch.INSTANCE.search(SettingsActivity.this, mQuery);
-                adapter.notifyDataSetChanged();
                 boolean searching = mQuery.trim().length() > 0;
+                mHits = SettingsSearch.INSTANCE.search(SettingsActivity.this, mQuery);
+                mDeeds = searching ? Deeds.INSTANCE.read(SettingsActivity.this, mQuery, new kotlin.jvm.functions.Function0<Deeds.Deed>() {
+                    @Override
+                    public Deeds.Deed invoke() {
+                        return undoDeed();
+                    }
+                }) : new java.util.ArrayList<Deeds.Deed>();
+                if (nickrout.lenslauncher.util.Ask.isUndo(mQuery)) mHits = new java.util.ArrayList<>(); // that, or nothing to undo
+                if (searching && mDeeds.isEmpty() && SettingsSearch.INSTANCE.found(SettingsActivity.this, mQuery, 1, false).isEmpty()) {
+                    mMissed = mQuery;
+                    mMissedAt = android.os.SystemClock.uptimeMillis();
+                } else if (searching) {
+                    mMissed = "";
+                }
+                adapter.notifyDataSetChanged();
                 showHomePicture();
                 results.setVisibility(searching ? android.view.View.VISIBLE : android.view.View.GONE);
                 mViewPager.setVisibility(searching ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
@@ -344,22 +386,176 @@ public class SettingsActivity extends BaseActivity
         results.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
-                final SettingsSearch.Hit hit = mHits.get(position);
-                SettingsSearch.picked(SettingsActivity.this, hit, mQuery);
-                field.setText("");
-                field.clearFocus();
-                android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
-                        getSystemService(INPUT_METHOD_SERVICE);
-                imm.hideSoftInputFromWindow(field.getWindowToken(), 0);
-                mViewPager.setCurrentItem(hit.getPage(), true);
-                mViewPager.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        revealHit(hit);
-                    }
-                }, 380); // after the page has slid in
+                Object what = adapter.getItem(position);
+                if (what instanceof SettingsSearch.Hit) SettingsSearch.picked(SettingsActivity.this, (SettingsSearch.Hit) what, mQuery);
+                mMissed = "";
+                closeSearch();
+                if (what instanceof Deeds.Deed) {
+                    perform((Deeds.Deed) what);
+                } else {
+                    open((SettingsSearch.Hit) what);
+                }
             }
         });
+    }
+
+    private void closeSearch() {
+        android.widget.EditText field = findViewById(R.id.settings_search);
+        field.setText("");
+        field.clearFocus();
+        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field.getWindowToken(), 0);
+    }
+
+    // a result, with what it is on now, or its own switch
+    private android.view.View resultRow(SettingsSearch.Hit hit, String section, String query, android.view.View convert, Runnable flipped) {
+        android.view.View page = pageView(hit.getPage());
+        android.widget.CompoundButton itself = SettingsSearch.switchOf(page, hit);
+        return SettingsSearch.INSTANCE.row(this, section, SettingsSearch.INSTANCE.highlight(this, hit.getTitle(), query),
+                itself != null ? "" : SettingsSearch.valueOf(page, hit), itself, convert, flipped);
+    }
+
+    /** Go to a setting: its page, scrolled there, flashing once. An answer opens the tour where it shows it moving. */
+    private void open(final SettingsSearch.Hit hit) {
+        if (hit.getPage() == SettingsSearch.PAGE_HELP) {
+            nickrout.lenslauncher.util.SettingsMatch.Help help = nickrout.lenslauncher.util.SettingsMatch.HELP.get(hit.getKey());
+            startActivity(new Intent(this, WalkthroughActivity.class).putExtra(WalkthroughActivity.EXTRA_PAGE, help == null ? 0 : help.page));
+            return;
+        }
+        if (hit.getKey().equals("tour_again")) { // "where is the intro": straight there
+            startActivity(new Intent(this, WalkthroughActivity.class));
+            return;
+        }
+        mViewPager.setCurrentItem(hit.getPage(), true);
+        mViewPager.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                revealHit(hit);
+            }
+        }, 380); // after the page has slid in
+    }
+
+    // asked for from the app list: once the pages are there
+    private void openAsked(Intent intent) {
+        String key = intent == null ? null : intent.getStringExtra(EXTRA_FIND);
+        if (key == null) return;
+        intent.removeExtra(EXTRA_FIND);
+        final java.util.List<SettingsSearch.Hit> hits = SettingsSearch.named(this, java.util.Collections.singletonList(key));
+        if (hits.isEmpty()) return;
+        mViewPager.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!isDestroyed()) open(hits.get(0));
+            }
+        }, 250);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openAsked(intent);
+    }
+
+    // ---- doing things from the search, and taking them back
+
+    private void perform(Deeds.Deed deed) {
+        final Deeds.Done done = deed.getRun().invoke();
+        refreshPages();
+        if (done == null) return; // Android's own screen is in front now
+        Snackbar bar = Snackbar.make(mViewPager, done.getWords(), done.getUndo() == null ? Snackbar.LENGTH_LONG : 6000);
+        if (done.getUndo() != null) {
+            bar.setAction(R.string.app_list_undo, new android.view.View.OnClickListener() {
+                @Override
+                public void onClick(android.view.View v) {
+                    done.getUndo().invoke();
+                    refreshPages();
+                }
+            });
+        }
+        bar.show();
+    }
+
+    private void refreshPages() {
+        for (androidx.fragment.app.Fragment f : getSupportFragmentManager().getFragments()) {
+            if (f instanceof SettingsFragment) ((SettingsFragment) f).refresh();
+        }
+        redrawHomePicture(120L);
+    }
+
+    /** The last change, ready to be taken back, or null when there is none. */
+    private Deeds.Deed undoDeed() {
+        nickrout.lenslauncher.util.Changes.look(this);
+        final nickrout.lenslauncher.util.Changes.Step step = nickrout.lenslauncher.util.Changes.last(this);
+        if (step == null) return null;
+        java.util.List<String> names = nickrout.lenslauncher.util.Changes.names(step);
+        java.util.List<SettingsSearch.Hit> hits = SettingsSearch.named(this, names);
+        String title = names.size() == 1 ? getString(R.string.do_undo, hits.isEmpty() ? getString(R.string.settings_group_limits) : hits.get(0).getTitle())
+                : getString(R.string.do_undo_many, names.size());
+        long now = System.currentTimeMillis();
+        String when = now - step.getAt() < 60_000L ? getString(R.string.just_now)
+                : android.text.format.DateUtils.getRelativeTimeSpanString(step.getAt(), now, android.text.format.DateUtils.MINUTE_IN_MILLIS).toString();
+        return new Deeds.Deed(title, getString(R.string.do_undo_line, when), null, false, new kotlin.jvm.functions.Function0<Deeds.Done>() {
+            @Override
+            public Deeds.Done invoke() {
+                java.util.Set<String> keys = nickrout.lenslauncher.util.Changes.undo(SettingsActivity.this, step);
+                if (keys.contains(Settings.KEY_BACKGROUND) || keys.contains(Settings.KEY_BACKGROUND_COLOR)) sendBackgroundChangedBroadcast();
+                if (keys.contains(Settings.KEY_ICON_PACK_LABEL_NAME) || keys.contains(Settings.KEY_ICON_STYLE)) sendUpdateAppsBroadcast();
+                if (keys.contains(Settings.KEY_SORT_TYPE) || keys.contains(Settings.KEY_FREE_MODE)) sendEditAppsBroadcast();
+                if (keys.contains(Settings.KEY_DAILY_LIMITS)) nickrout.lenslauncher.util.FocusHours.forgetUsage();
+                if (keys.contains(Settings.KEY_NIGHT_MODE)) sendNightModeBroadcast();
+                return new Deeds.Done(getString(R.string.do_undo_done), null);
+            }
+        });
+    }
+
+    // a setting was changed: a step to undo, and maybe what a search just now was about
+    private void noteChange() {
+        java.util.Set<String> names = nickrout.lenslauncher.util.Changes.look(this, android.os.SystemClock.uptimeMillis() - mOpenedAt < 700L);
+        if (names.isEmpty() || mMissed.isEmpty()) return;
+        String missed = mMissed;
+        mMissed = "";
+        if (android.os.SystemClock.uptimeMillis() - mMissedAt > 3 * 60_000L) return;
+        java.util.List<SettingsSearch.Hit> hits = SettingsSearch.named(this, names);
+        if (hits.size() == 1) SettingsSearch.picked(this, hits.get(0), missed); // those words mean this one from now on
+    }
+
+    // ---- tap something in the picture of home: the settings behind it
+
+    private void showThing(final HomePicture.Thing thing) {
+        final java.util.List<SettingsSearch.Hit> hits = new java.util.ArrayList<>();
+        for (SettingsSearch.Hit h : SettingsSearch.named(this, thing.keys)) {
+            if (h.getPage() == SettingsSearch.PAGE_APPS || SettingsSearch.applies(pageView(h.getPage()), h)) hits.add(h);
+        }
+        if (hits.isEmpty()) return;
+        final android.widget.BaseAdapter rows = new android.widget.BaseAdapter() {
+            @Override
+            public int getCount() {
+                return hits.size();
+            }
+
+            @Override
+            public Object getItem(int position) {
+                return hits.get(position);
+            }
+
+            @Override
+            public long getItemId(int position) {
+                return position;
+            }
+
+            @Override
+            public android.view.View getView(int position, android.view.View convert, android.view.ViewGroup parent) {
+                return resultRow(hits.get(position), "", "", convert, null); // what they belong to is in the title
+            }
+        };
+        mDialog = new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(thing.title)
+                .setAdapter(rows, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        open(hits.get(which));
+                    }
+                })
+                .setNegativeButton(R.string.preview_close, null).show();
     }
 
     private android.view.View pageView(int page) {
@@ -427,6 +623,11 @@ public class SettingsActivity extends BaseActivity
                 }
                 overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
                 return true;
+            case R.id.menu_item_undo:
+                Deeds.Deed undo = undoDeed();
+                if (undo == null) Snackbar.make(mViewPager, R.string.do_undo_none, Snackbar.LENGTH_SHORT).show();
+                else perform(undo);
+                return true;
             case R.id.menu_item_about:
                 Intent aboutIntent = new Intent(SettingsActivity.this, AboutActivity.class);
                 startActivity(aboutIntent);
@@ -454,6 +655,9 @@ public class SettingsActivity extends BaseActivity
             redrawHomePicture(300L); // home takes the new icons first
             if (mAppsInterface != null) {
                 mAppsInterface.onAppsUpdated(mApps);
+            }
+            for (androidx.fragment.app.Fragment f : getSupportFragmentManager().getFragments()) {
+                if (f instanceof SettingsFragment) ((SettingsFragment) f).showChosenApps(); // their names come with the apps
             }
         } else if (observable instanceof NightModeObservable) {
             updateNightMode();
@@ -516,7 +720,7 @@ public class SettingsActivity extends BaseActivity
             }
         }
         mDialog = HomePicture.choose(this, getString(R.string.setting_icon_pack), iconPackNames.toArray(new String[0]),
-                iconPackNames.indexOf(mSettings.getString(Settings.KEY_ICON_PACK_LABEL_NAME)),
+                Math.max(0, iconPackNames.indexOf(mSettings.getString(Settings.KEY_ICON_PACK_LABEL_NAME))), // no pack, or one since removed: the default icons
                 PickerPreview.Kind.NONE, null, Settings.KEY_ICON_PACK_LABEL_NAME, new HomePicture.Values() {
                     @Override
                     public java.util.Map<String, Object> of(int which) {

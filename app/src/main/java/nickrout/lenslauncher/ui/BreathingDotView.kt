@@ -30,9 +30,16 @@ class BreathingDotView @JvmOverloads constructor(
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
 
+    // Only while it can be seen. Being told that something above it became visible is not enough: this view may be hidden
+    // itself, and then it used to ask for 120 frames a second for nothing, all the time home was open (until 3.2.5)
+    private fun breatheIfSeen() {
+        val seen = isAttachedToWindow && windowVisibility == VISIBLE && isShown
+        if (seen && !animator.isStarted) animator.start() else if (!seen) animator.cancel()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (visibility == VISIBLE) animator.start()
+        breatheIfSeen()
     }
 
     override fun onDetachedFromWindow() {
@@ -42,7 +49,12 @@ class BreathingDotView @JvmOverloads constructor(
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE && isAttachedToWindow) animator.start() else animator.cancel()
+        breatheIfSeen()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) breatheIfSeen() else animator.cancel()
     }
 
     override fun onDraw(canvas: Canvas) {

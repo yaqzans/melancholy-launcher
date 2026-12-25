@@ -16,7 +16,11 @@ android {
             includeAndroidResources = true
             all {
                 maxHeapSize = '1g'
-                maxParallelForks = 4
+                maxParallelForks = (findProperty('forks') ?: 4) as int // -Pforks=2 on a busy computer
+                // Robolectric unpacks 200 MB per run and leaves it behind when a run is stopped: here it goes with the build folder
+                def temp = file("$buildDir/tmp/tests")
+                doFirst { delete temp; temp.mkdirs() }
+                jvmArgs "-Djava.io.tmpdir=$temp"
                 systemProperty 'maven.repo.local', "${gradle.gradleUserHomeDir}/robolectric" // its Android jar, next to Gradle's own
             }
         }
@@ -27,8 +31,8 @@ android {
         applicationId "com.yaqzans.melancholy"
         minSdkVersion 21
         targetSdkVersion 36
-        versionCode 56
-        versionName "3.2.4"
+        versionCode 57
+        versionName "3.2.5"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -50,7 +54,8 @@ android {
     buildTypes {
         release {
             if (releaseKeys.getProperty('storeFile') != null) signingConfig signingConfigs.release
-            minifyEnabled false
+            minifyEnabled true   // only library code nobody calls goes; nothing is renamed (proguard-rules.pro)
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }

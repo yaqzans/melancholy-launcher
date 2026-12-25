@@ -77,11 +77,12 @@ object Habits {
                  skips: List<Skip> = this.skips, trust: Map<String, Pair<Int, Int>> = this.trust) = Learned(slots, follows, firsts, watching, model, skips, trust)
     }
 
-    enum class Why { TIME, AFTER, FIRST, HEADPHONES, CHARGING }
+    enum class Why { TIME, AFTER, FIRST, HEADPHONES, CHARGING, DEVICE, EVENT, CALL, PLACE, /** A habit you confirmed whose time went by without it. */ MISSED }
 
     /** A suggestion for right now. */
     data class Pick(val pkg: String, val score: Double, val why: Why, /** Which habit this is. */ val key: String = "$pkg@$why",
-                    /** How likely within the hour, and how likely at any moment. */ val odds: Double = 1.0, val usual: Double = 0.0)
+                    /** How likely within the hour, and how likely at any moment. */ val odds: Double = 1.0, val usual: Double = 0.0,
+                    /** What set it off, where that has a name: the device, the event. */ val about: String = "")
 
     private class When(val day: Long, val weekday: Int, val minute: Int) // minute counts from 4 am
 
@@ -291,10 +292,11 @@ object Habits {
         val out = HashMap<String, Pick>()
         for (s in learned.slots) if (s.told && s.days shr w.weekday and 1 == 1) {
             val a = from4am(s.from); val b = from4am(s.to)
-            if (w.minute !in a - 10..b) continue
-            val began = now - (w.minute - (a - 30)) * 60_000L
+            val late = w.minute in b + 1..b + MISSED_MIN
+            if (w.minute !in a - 10..b && !late) continue
+            val began = now - (w.minute - (a - if (late) 120 else 30)) * 60_000L // done a good while early is done
             if ((lastOpen(opens[s.pkg], now) ?: 0L) >= began) continue
-            val p = Pick(s.pkg, 0.9, Why.TIME, "${s.pkg}@${s.centre}")
+            val p = Pick(s.pkg, if (late) 0.85 else 0.9, if (late) Why.MISSED else Why.TIME, "${s.pkg}@${s.centre}")
             if (may(p)) out[s.pkg] = p
         }
         val m = learned.model
@@ -402,6 +404,8 @@ object Habits {
     }
 
     const val RING_AGAIN_MS = 30 * 60_000L
+    /** How long after its time a habit you confirmed still asks, when it has not happened yet. */
+    const val MISSED_MIN = 120
 
     // ---- learning from itself
 
@@ -464,18 +468,37 @@ object Habits {
 
     const val PLUG_FOLLOW_MS = 3 * 60_000L
 
-    /** The app opened within 3 minutes of at least half of the past connections, 5 or more, and far more than it is opened anyway. */
+    /**
+     * The app opened within [window] of at least half of the past times ([plugs]) something happened, 5 or more, and far more
+     * than it is opened anyway. So a new kind of moment proves itself on you before it ever rings.
+     */
     @JvmStatic
-    fun followers(opens: Map<String, List<Long>>, plugs: List<Long>, now: Long): List<Pair<String, Double>> {
-        val past = plugs.filter { it < now - PLUG_FOLLOW_MS }
+    @JvmOverloads
+    fun followers(opens: Map<String, List<Long>>, plugs: List<Long>, now: Long, window: Long = PLUG_FOLLOW_MS): List<Pair<String, Double>> {
+        val past = plugs.filter { it < now - window }
         if (past.size < 5) return emptyList()
         return opens.mapNotNull { (pkg, times) ->
-            val hits = past.count { p -> times.any { it - p in 0..PLUG_FOLLOW_MS } }
-            // the same three minutes, ten to thirteen minutes earlier and an hour earlier: what happens there without connecting
-            val without = listOf(13, 23, 33, 63).sumOf { m -> past.count { p -> times.any { it - (p - m * 60_000L) in 0..PLUG_FOLLOW_MS } } } / 4.0
+            val hits = past.count { p -> times.any { it - p in 0..window } }
+            // just as long a while, ending ten minutes to an hour earlier: what happens there without it
+            val without = listOf(10, 20, 30, 60).sumOf { m -> past.count { p -> times.any { it - (p - window - m * 60_000L) in 0..window } } } / 4.0
             val share = hits.toDouble() / past.size
             if (hits >= 5 && share >= 0.5 && share - without / past.size >= 0.4) pkg to share else null
         }.sortedByDescending { it.second }
+    }
+
+    // ---- one thing inside an app (a chat), when the app tells Android which one was opened
+
+    /**
+     * The item of [items] (its id -> when it was opened) that is used around this time on most of the days the app itself is:
+     * 4 days or more of the last four weeks, and 6 in 10 of them. Null when there is no such thing.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun usualItem(opens: List<Long>, items: Map<String, List<Long>>, now: Long, zone: TimeZone = TimeZone.getDefault()): String? {
+        val m = at(now, zone).minute
+        fun days(l: List<Long>) = l.filter { now - it in 60_000L..28 * DAY_MS }.map { at(it, zone) }.filter { abs(it.minute - m) <= 60 }.map { it.day }.toSet()
+        val days = days(opens)
+        return items.mapValues { (_, l) -> days(l).count { it in days } }.filterValues { it >= 4 && it >= 0.6 * days.size }.maxByOrNull { it.value }?.key
     }
 
     // ---- cool-down: an app opened again and again in the last hour

@@ -1,0 +1,90 @@
+hide facebook	HIDE Facebook
+hid instagram	HIDE Instagram
+make tiktok invisible	HIDE TikTok
+hide tellegram	HIDE Telegram
+put away netflix	HIDE Netflix
+facebook bondho koro	NONE
+i dont want to see daraz	HIDE Daraz
+remove spotify from home	HIDE Spotify
+show netflix again	SHOW Netflix
+unhide telegram	SHOW Telegram
+bring back gmail	SHOW Gmail
+limit youtube 1 hour	LIMIT YouTube 60
+youtube 30 min a day	LIMIT YouTube 30
+tiktok only 20 minutes	LIMIT TikTok 20
+facebook 2hrs	LIMIT Facebook 120
+instagram limit 45m	LIMIT Instagram 45
+netflix 90 mins per day	LIMIT Netflix 90
+whatsapp 1.5 hours	LIMIT WhatsApp 90
+chrome 1 and half hour	LIMIT Chrome 90
+youtube 300 minutes per week	LIMIT YouTube 300w
+facebook 5 hours a week	LIMIT Facebook 300w
+limit spotify 15 min	LIMIT Spotify 15
+telegram 40 minute daily	LIMIT Telegram 40
+remove youtube limit	NO_LIMIT YouTube
+no limit on tiktok	NO_LIMIT TikTok
+unlimited instagram	NO_LIMIT Instagram
+stop limiting facebook	NO_LIMIT Facebook
+block whatsapp during focus	FOCUS WhatsApp
+pause instagram in focus hours	FOCUS Instagram
+focus block tiktok	FOCUS TikTok
+netflix should be blocked at study time	FOCUS Netflix
+stop facebook during study	FOCUS Facebook
+unblock whatsapp in focus	NO_FOCUS WhatsApp
+dont block telegram during focus	NO_FOCUS Telegram
+favourite chrome	STAR Chrome
+make spotify a favorite	STAR Spotify
+star messenger	STAR Messenger
+pin gmail to top	STAR Gmail
+unfavourite chrome	UNSTAR Chrome
+remove spotify from favorites	UNSTAR Spotify
+flick youtube	FLICK YouTube
+put whatsapp on joystick up	FLICK WhatsApp way0
+photos on joystick between	FLICK Photos way1
+chrome on left flick	FLICK Chrome way2
+netflix flick up	FLICK Netflix way0
+messenger joystick right	FLICK Messenger way2
+remove chrome from joystick	NO_FLICK Chrome
+uninstall daraz	UNINSTALL Daraz
+delete tiktok from phone	UNINSTALL TikTok
+remove telegram app completely	UNINSTALL Telegram
+uninstal netflix	UNINSTALL Netflix
+get rid of spotify	UNINSTALL Spotify
+delete facebook	UNINSTALL Facebook
+facebook storage	INFO Facebook
+permissions for instagram	INFO Instagram
+force stop youtube	INFO YouTube
+undo	UNDO
+undo that	UNDO
+take it back	UNDO
+cancel last change	UNDO
+timer 90	TIMER 90
+set timer for 5 min	TIMER 300
+2 min timer	TIMER 120
+timer 45 sec	TIMER 45
+10 minute timer	TIMER 600
+countdown 1 min	TIMER 60
+alarm 7:30 am	ALARM 7:30
+wake me up at 6 am	ALARM 6:00
+alarm 7:45 pm	ALARM 19:45
+alarm at 12 pm	ALARM 12:00
+what is 15+27	SUM 42
+12 times 8	SUM 96
+100 divided by 4	SUM 25
+2500 minus 375	SUM 2125
+17 plus 58	SUM 75
+45% of 200	SUM 90
+how to hide apps	NONE
+timer app	NONE
+youtube	NONE
+focus mode	NONE
+time limits	NONE
+flick settings	NONE
+wifi	NONE
+settings	NONE
+calculator	NONE
+maps	NONE
+how to uninstall	NONE
+clock	NONE
+whatsapp web	NONE
+what is the weather	NONE

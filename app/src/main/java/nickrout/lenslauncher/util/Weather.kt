@@ -65,7 +65,7 @@ object Weather {
         return true
     }
 
-    private fun lastLocation(context: Context): Location? {
+    internal fun lastLocation(context: Context): Location? {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
         var best: Location? = null
         for (p in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER)) {

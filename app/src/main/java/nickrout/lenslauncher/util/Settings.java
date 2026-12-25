@@ -29,6 +29,8 @@ public class Settings {
     public static final boolean DEFAULT_APP_NAMES = false;
     public static final String KEY_SUGGESTIONS = "suggestions"; // a soft green glow on the app you usually open around now
     public static final boolean DEFAULT_SUGGESTIONS = true;
+    public static final String KEY_LEARN_PLACES = "learn_places"; // Suggestions also notice coming to a place (Your routine)
+    public static final boolean DEFAULT_LEARN_PLACES = false; // off: it is about where you are, so you choose it
     public static final String KEY_COOL_DOWN = "cool_down"; // apps opened 8+ times in the last hour fade a little
     public static final boolean DEFAULT_COOL_DOWN = false;
     public static final String KEY_TRAY_LETTERS = "tray_letters"; // a small letter on the first app of each letter
@@ -58,7 +60,7 @@ public class Settings {
     public static final int DEFAULT_ICON_STYLE = 0;      // 0 original colours, 1 monochrome
     public static final int DEFAULT_CLOCK_SUBTITLE = 0;  // 0 nothing, 1 next alarm, 2 battery, 3 second time zone, 4 next event
     public static final int DEFAULT_SECOND_ZONE = 0;     // index into R.array.second_zones
-    public static final int DEFAULT_HOME_STYLE = 1;      // Tray (Shamvi, 2026-12-04). 0 classic, 1 tray, 2 editorial, 3 focus row
+    public static final int DEFAULT_HOME_STYLE = 1;      // Tray. 0 classic, 1 tray, 2 editorial, 3 focus row
     public static final String DEFAULT_BACKGROUND = "Wallpaper";
     public static final String DEFAULT_BACKGROUND_COLOR = "#FF121113"; // graphite (was the old pink)
     public static final String DEFAULT_HIGHLIGHT_COLOR = "#FFE0643A";
@@ -147,7 +149,20 @@ public class Settings {
     public static final String KEY_FOCUS_BREAKS = "focus_breaks"; // 0..4 = none, 1, 2, 3, as many as you like
     public static final int DEFAULT_FOCUS_BREAKS = 2;
     public static final String KEY_DAILY_LIMITS = "daily_limits"; // "package=minutes,package=minutes"
-    public static final boolean DEFAULT_MAGNET = false; // off: Shamvi found it "funky"; on for those who want it
+    public static final boolean DEFAULT_MAGNET = false; // off: it can feel odd at first; on for those who want it
+    public static final String KEY_PEEK = "read_without_opening"; // rest the magnifier on an app with a dot: its newest message
+    public static final boolean DEFAULT_PEEK = false; // off: it reads what notifications say, so you choose it
+    public static final String KEY_FLICK = "flick_to_open"; // a quick flick of the joystick opens one of three apps (util/Flick.kt)
+    public static final boolean DEFAULT_FLICK = false; // off until you choose it
+    public static final String KEY_FLICK_APPS = "flick_apps";
+    public static final String KEY_FLICK_THUMB = "flick_thumb"; // from the try-out
+    public static final String KEY_FLICK_USES = "flick_uses"; // the icons round the joystick show for the first ones
+    public static final String KEY_TAP_LAST = "joystick_tap_last"; // a tap on the joystick opens the last app (util/LastApps.kt)
+    public static final boolean DEFAULT_TAP_LAST = true;
+    public static final String KEY_OWN_LOOK = "own_look"; // your own mix, kept while a ready-made look is worn (util/Looks.kt)
+    public static final String KEY_WORN_LOOK = "worn_look"; // the ready-made look put on last, empty when it was your own mix
+    public static final String KEY_FAVOUR_USED = "favour_used_apps"; // between two icons the joystick picks the one you open more (util/Lean.kt)
+    public static final boolean DEFAULT_FAVOUR_USED = true;
     public static final String KEY_MAGNET_STRENGTH = "magnet_strength"; // 1 (barely) .. 10 (strong)
     public static final int DEFAULT_MAGNET_STRENGTH = 5;
     public static final String KEY_ZONE_DOT = "zone_dot"; // split joystick third: a small grey dot at rest
@@ -363,6 +378,14 @@ public class Settings {
             return sharedPreferences().getBoolean(name, DEFAULT_CALENDAR_CARD);
         } else if (name.equals(KEY_FOCUS)) {
             return sharedPreferences().getBoolean(name, DEFAULT_FOCUS);
+        } else if (name.equals(KEY_PEEK)) {
+            return sharedPreferences().getBoolean(name, DEFAULT_PEEK);
+        } else if (name.equals(KEY_FLICK)) {
+            return sharedPreferences().getBoolean(name, DEFAULT_FLICK);
+        } else if (name.equals(KEY_TAP_LAST)) {
+            return sharedPreferences().getBoolean(name, DEFAULT_TAP_LAST);
+        } else if (name.equals(KEY_FAVOUR_USED)) {
+            return sharedPreferences().getBoolean(name, DEFAULT_FAVOUR_USED);
         } else if (name.equals(KEY_MAGNET)) {
             return sharedPreferences().getBoolean(name, DEFAULT_MAGNET);
         } else if (name.equals(KEY_SPLIT_LINE)) {
@@ -431,7 +454,7 @@ public class Settings {
                 sort == AppSorter.SortType.LABEL_ASCENDING || sort == AppSorter.SortType.LABEL_DESCENDING,
                 getBoolean(KEY_TRAY_LETTERS), getBoolean(KEY_USAGE_RINGS), getBoolean(KEY_JOYSTICK), getBoolean(KEY_GESTURE_PAD),
                 getBoolean(KEY_MAGNET), getInt(KEY_BOTTOM_LAYOUT, DEFAULT_BOTTOM_LAYOUT) == 1, lightPage, suggestionsOn,
-                getInt(KEY_FOCUS_BREAKS, DEFAULT_FOCUS_BREAKS), sort == AppSorter.SortType.THUMB_REACH);
+                getInt(KEY_FOCUS_BREAKS, DEFAULT_FOCUS_BREAKS), sort == AppSorter.SortType.THUMB_REACH, getBoolean(KEY_NOTIFICATION_DOTS), getBoolean(KEY_FLICK));
     }
 
     public int getInt(String name, int defaultValue) {

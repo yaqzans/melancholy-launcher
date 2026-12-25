@@ -34,6 +34,22 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"/>
 
+            <!-- the page with the ready-made looks: pictures of your own home -->
+            <ScrollView
+                android:id="@+id/tour_looks_scroll"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:visibility="gone">
+
+                <nickrout.lenslauncher.ui.LooksView
+                    android:id="@+id/tour_looks"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"/>
+            </ScrollView>
+
             <ScrollView
                 android:id="@+id/tour_setup_scroll"
                 android:layout_width="match_parent"
@@ -118,6 +134,22 @@
             android:layout_marginTop="24dp"
             android:layout_marginEnd="24dp"
             android:layout_marginBottom="40dp">
+
+            <!-- on the two pages about something that is off at first: turn it on right here -->
+            <TextView
+                android:id="@+id/tour_action"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="92dp"
+                android:background="@drawable/tour_chip"
+                android:paddingStart="14dp"
+                android:paddingTop="11dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="11dp"
+                android:textColor="@color/brandAccent"
+                android:textSize="14sp"
+                android:visibility="invisible"/>
 
             <LinearLayout
                 android:id="@+id/tour_dots"

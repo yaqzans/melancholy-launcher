@@ -34,6 +34,9 @@ object HomePicture {
     /** One picture: the phone, the close-up (null = the whole phone is all there is to see), what in it is made up. */
     class Shot(@JvmField val phone: Bitmap?, @JvmField val close: Bitmap?, @JvmField val note: Int)
 
+    /** Something on home that was tapped in the picture: what it is, and the settings (by name) that change it. */
+    class Thing(@JvmField val title: String, @JvmField val keys: List<String>)
+
     private val SPOTS: Map<String, Spot> = HashMap<String, Spot>().apply {
         for (k in listOf(Settings.KEY_HOME_STYLE, Settings.KEY_FREE_MODE, Settings.KEY_BACKGROUND, Settings.KEY_BACKGROUND_COLOR,
             Settings.KEY_NIGHT_MODE, Settings.KEY_SORT_TYPE)) put(k, Spot.WHOLE)
@@ -135,6 +138,36 @@ class HomePictureView @JvmOverloads constructor(context: Context, attrs: Attribu
     /** True once home could draw itself; the view hides when it cannot (home is not running). */
     var available = true
         private set
+
+    fun interface OnThing { fun tapped(thing: HomePicture.Thing) }
+
+    /** Set it to make the picture tappable: a tap finds out what is there on home. */
+    var onThing: OnThing? = null
+        set(v) {
+            field = v
+            picture.setOnTouchListener(if (v == null) null else { _, e ->
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) { downX = e.x; downY = e.y }
+                val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+                if (e.actionMasked == android.view.MotionEvent.ACTION_UP && Math.abs(e.x - downX) < slop && Math.abs(e.y - downY) < slop) tap(e.x, e.y)
+                true
+            })
+        }
+    private var downX = 0f
+    private var downY = 0f
+
+    private fun tap(x: Float, y: Float) {
+        val spot = HomePicture.spotOf(key) ?: return
+        val phone = picture.phone; val close = picture.close
+        val gap = 10f * d
+        val total = (phone?.width ?: 0) + (close?.width ?: 0) + if (phone != null && close != null) gap else 0f
+        val left = (picture.width - total) / 2f
+        val inPhone = phone != null && x < left + phone.width + gap / 2
+        val b = (if (inPhone) phone else close) ?: return
+        val from = if (inPhone || phone == null) left else left + phone.width + gap
+        val thing = HomeActivity.whatIsAt(((x - from) / b.width).coerceIn(0f, 1f), (y / b.height).coerceIn(0f, 1f), if (inPhone) null else spot, close?.width ?: 0, b.height) ?: return
+        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+        onThing?.tapped(thing)
+    }
 
     private var tried: Map<String, Any> = emptyMap()
     private var key = Settings.KEY_HOME_STYLE
