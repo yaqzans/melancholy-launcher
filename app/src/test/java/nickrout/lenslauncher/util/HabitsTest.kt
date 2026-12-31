@@ -81,7 +81,8 @@ class HabitsTest {
     fun twoWeeksBeforeAnythingAMonthForAWeeklyOne() {
         val daily = daily(9, 0, 10)
         fun known(days: Int, app: List<Long>) = learn(busy(5, days) + ("a" to app.filter { it > at(days, 0, 0) }), now, at(days, 0, 0))
-        assertTrue(known(10, daily).let { l -> l.slots.isEmpty() && l.watching.any { it.pkg == "a" } && Habits.rank(l, emptyMap(), at(0, 8, 50), zone).isEmpty() })
+        assertTrue(known(10, daily).let { l -> l.slots.isEmpty() && l.watching.any { it.pkg == "a" } && Habits.rank(l, emptyMap(), at(0, 8, 50), zone).all { it.hint } })
+        assertTrue("less than a week: not even a hint", Habits.rank(known(5, daily), emptyMap(), at(0, 8, 50), zone).isEmpty())
         assertTrue(known(17, daily).slots.any { it.pkg == "a" })
         val weekly = daily(17, 30, 20) { wd(it) == 2 } // Mondays, 6 of them
         assertTrue("three Mondays", known(22, weekly).slots.none { it.pkg == "a" })
@@ -122,7 +123,8 @@ class HabitsTest {
         val opens = busy() + ("uber" to daily(18, 0, 30))
         val l = learn(opens)
         assertTrue("uber" in ranked(l, opens, now))
-        assertTrue("uber" !in ranked(l.with(trust = mapOf("uber" to (2 to 10))), opens, now))
+        val wrong = Clues.Record(apps = listOf(Clues.Kind.HOURS, Clues.Kind.PHASE).associate { (it to "uber") to (2 to 10) })
+        assertTrue("uber" !in ranked(l.with(trust = mapOf("uber" to (2 to 10)), record = wrong), opens, now))
         assertTrue("uber" in ranked(l.with(trust = mapOf("uber" to (9 to 10))), opens, now))
     }
 

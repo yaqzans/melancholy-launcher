@@ -2075,7 +2075,7 @@ public class LensView extends View implements GridAccessibility.Host {
     private String mSuggestedWhy = null; // "first thing in the day", said with the name under the magnifier
     private long mSuggestedSince = 0;
     private Runnable mSuggestSeen = null;
-    private static final long RING_IN_MS = 300L, RING_STAY_MS = 3500L, RING_OUT_MS = 700L, RING_SEEN_MS = 1500L;
+    private static final long RING_POP_MS = 220L, RING_BLINK_MS = 460L, RING_IN_MS = RING_POP_MS + 2 * RING_BLINK_MS, RING_STAY_MS = 8000L, RING_STAY_LONG_MS = 14000L, RING_OUT_MS = 700L, RING_SEEN_MS = 1500L;
     private final Paint mPaintSuggest = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Runnable mSuggestEnd = new Runnable() {
         @Override
@@ -2110,7 +2110,7 @@ public class LensView extends View implements GridAccessibility.Host {
         mSuggestedWhy = why;
         mSuggestSeen = seen;
         mSuggestInside = inside;
-        mRingStay = longer ? RING_STAY_MS * 4 : RING_STAY_MS;
+        mRingStay = longer ? RING_STAY_LONG_MS : RING_STAY_MS;
         mSuggestedSince = android.os.SystemClock.uptimeMillis();
         removeCallbacks(mSuggestEnd);
         postDelayed(mSuggestEnd, RING_IN_MS + mRingStay + RING_OUT_MS);
@@ -2137,17 +2137,21 @@ public class LensView extends View implements GridAccessibility.Host {
         return mSuggested != null && mSuggested.equals(mApps.get(index).getPackageName().toString());
     }
 
-    // 0 to 1: in, stay, out. Without motion it is simply there, then gone
+    // 0 to 1: it pops up, blinks twice so that it is noticed, stays, goes. Without motion it is simply there, then gone
     private float ringStrength() {
         if (mPicturing || mReducedMotion) return 1f;
         long t = android.os.SystemClock.uptimeMillis() - mSuggestedSince;
-        if (t < RING_IN_MS) return t / (float) RING_IN_MS;
+        if (t < RING_POP_MS) return t / (float) RING_POP_MS;
+        if (t < RING_IN_MS) return 0.5f + 0.5f * (float) Math.cos(2 * Math.PI * (t - RING_POP_MS) / RING_BLINK_MS);
         return Math.max(0f, Math.min(1f, (RING_IN_MS + mRingStay + RING_OUT_MS - t) / (float) RING_OUT_MS));
     }
 
     /** The ring stands in for the usage ring now (they change over half way through the fade). */
     private boolean isSuggested(int index) {
-        return ringOn(index) && ringStrength() >= 0.5f;
+        if (!ringOn(index)) return false;
+        long t = android.os.SystemClock.uptimeMillis() - mSuggestedSince;
+        // while it blinks the usage ring stays away: green and nothing, not green and white
+        return t >= RING_POP_MS && t < RING_IN_MS || ringStrength() >= 0.5f;
     }
 
     private float suggestStroke(float w) {
@@ -2176,12 +2180,14 @@ public class LensView extends View implements GridAccessibility.Host {
         float w = rect.width();
         mPaintSuggest.setStyle(Paint.Style.STROKE);
         mPaintSuggest.setColor(suggestGreen());
-        mPaintSuggest.setAlpha((int) (255 * strength));
+        mPaintSuggest.setAlpha(Math.round(255 * strength));
         mPaintSuggest.setStrokeWidth(suggestStroke(w));
-        canvas.drawCircle(rect.centerX(), rect.centerY(), suggestRadius(w), mPaintSuggest);
-        if (mPicturing || mReducedMotion) return;
         long t = android.os.SystemClock.uptimeMillis() - mSuggestedSince;
-        if (strength < 1f) {
+        // popping up it grows out of the icon to its size, never past it
+        float grown = mPicturing || mReducedMotion || t >= RING_POP_MS ? 1f : 0.75f + 0.25f * strength;
+        canvas.drawCircle(rect.centerX(), rect.centerY(), suggestRadius(w) * grown, mPaintSuggest);
+        if (mPicturing || mReducedMotion) return;
+        if (t < RING_IN_MS || strength < 1f) {
             postInvalidateOnAnimation();
         } else if (t < RING_IN_MS + mRingStay) {
             postInvalidateDelayed(RING_IN_MS + mRingStay - t); // nothing moves until it starts to go

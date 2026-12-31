@@ -11,7 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * Notification dots (Settings > Home > Notification dots, off by default): a small terracotta dot on apps that have
  * notifications waiting. Needs Notification access, which only the user can grant. Pollex only keeps the set of
- * package names with clearable notifications; it never stores or shows their content.
+ * package names with clearable notifications, and with Suggestions on when they came; it never stores their content.
  */
 object NotificationDots {
 
@@ -75,7 +75,7 @@ object NotificationDots {
  * Listens for notifications to know WHICH apps have some (for the dots), and, during focus hours set to Firm or
  * Strict, snoozes notifications from focus apps until focus ends (Android brings them back by itself then).
  * It reads what they say only while Read a message without opening it is on, and then keeps just the newest one of each app
- * in memory. Nothing is stored or sent.
+ * in memory. For suggestions it passes on which app has something new and when, which stays on the phone. Nothing is sent.
  */
 class PollexNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
@@ -86,6 +86,8 @@ class PollexNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn != null) hold(sbn)
         refresh()
+        // for the green ring: that something new came in, never what
+        if (sbn != null && sbn.isClearable && (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0) Suggestions.noteNew(this, sbn.packageName)
     }
 
     private fun hold(sbn: StatusBarNotification) {

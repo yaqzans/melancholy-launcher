@@ -26,6 +26,15 @@ Android 5 or newer. The download starts straight away.<br>
 </p>
 
 
+## New in 3.2.9: a green ring that shows up
+
+The green ring marks the app you probably want next. It used to wait until it was almost sure about the time of day, so many
+people never saw one. Now it looks at what just happened: what usually comes next, what you open first after a break, what you keep
+coming back to, and any mix of days, such as only Sundays or Sunday and Wednesday. It blinks twice and stays 8 seconds. Expect one or
+two a day, about half of them wrong: it is a hint and never opens anything. **Your routine** now lists the rings you had, why, and
+whether you opened the app, and a tap there switches off a kind of guess you do not want.
+[Read everything that changed](https://github.com/yaqzans/melancholy-launcher/releases/tag/v3.2.9).
+
 ## New in 3.2.5: say it, flick it, or tap it
 
 <p align="center">
@@ -50,7 +59,7 @@ No language model and no internet behind the search: fixed rules, on your phone.
 ## Since 3.2.4: it learns your routine
 
 <p align="center">
-<img src="screenshots/suggestion.png" width="200" alt="A green ring on the app you usually open around now">
+<img src="screenshots/suggestion.png" width="200" alt="A green ring on the app you probably want next">
 <img src="screenshots/routine.png" width="200" alt="Your routine: the habits it found, and yours to teach">
 <img src="screenshots/wallpaper.png" width="200" alt="Your own photo as wallpaper, tried on your home screen first">
 <img src="screenshots/previews.png" width="200" alt="Every look shown on your own home screen before you pick it">
@@ -125,8 +134,8 @@ No ads, no accounts, no tracking. Dark by default, and every feature can be swit
 - Under the date: your next event, next alarm, battery or a second time zone, and the weather beside it.
 - A white ring around the apps you use most, brighter the more you use them: a plain ring with a gap (the default),
   with a glow too, a glow alone, or a ring of dots. Notification dots and a dot on new apps never cover the rings.
-- Suggestions, if you want them: a green ring on the app you usually open around now, for a few seconds. It learns times,
-  days of the week, what you open first and what comes after what. It needs Usage access and about two weeks.
+- Suggestions, if you want them: a green ring on the app you probably want next, for a few seconds. It learns what comes after what,
+  what you open first, what you keep coming back to, times and days of the week. It needs Usage access and about a week.
 - Your own photo as wallpaper: see it behind your real home screen, drag and pinch it until it fits, then set it.
 - Read a message without opening it, if you want it: rest the magnifier on an app with a dot and its newest message shows.
 - Focus hours: during the hours you set, your chosen apps stop at a pause before they open. How strict is up to you:
@@ -180,7 +189,7 @@ Each permission is optional and only asked for when you switch on the feature th
 | Permission | Used for |
 |---|---|
 | Usage access | Suggestions, usage rings from your phone's screen time, time limits and the Today card |
-| Notification access | Dots on apps with notifications waiting, and holding back focus apps' notifications until focus ends (Firm and Strict). What a message says is read only while Read a message without opening it is on, and never saved or sent |
+| Notification access | Dots on apps with notifications waiting, and holding back focus apps' notifications until focus ends (Firm and Strict). With the dots and Suggestions on, it also remembers which app had something new and when, on this phone only. What a message says is read only while Read a message without opening it is on, and never saved or sent |
 | Accessibility | Lets the gesture line lock the phone and open notifications, and (Firm, Strict and time limits) notices which app comes to the front so the pause can catch it. It reads nothing on screen |
 | Calendar | Your next event under the date, the calendar card, and habits around your events (read on the phone, not stored) |
 | Rough location | The weather beside the date. Learn by place, if you switch it on, keeps about 1 km on your phone and sends nothing |

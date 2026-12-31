@@ -216,10 +216,22 @@ class HomeScreensTest {
         val a = Robolectric.buildActivity(HomeActivity::class.java).setup().get(); idle()
         val root = a.window.decorView; val lens = a.findViewById<LensView>(R.id.lens_view_apps); var seen = 0
         lens.showSuggestion("p44", null) { seen++ }
+        // up, twice off and on again, then it stays
+        fun after(ms: Long): Int { // nearly its full green will do: a frame may fall a few milliseconds beside the peak
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); val b = draw(root, "ring-blink"); var n = 0
+            for (y in 0 until b.height) for (x in 0 until b.width) b.getPixel(x, y).let { if (Math.abs(Color.green(it) - 226) < 25 && Math.abs(Color.red(it) - 74) < 15 && Math.abs(Color.blue(it) - 122) < 20) n++ }
+            return n
+        }
+        assertTrue("up", after(220) > 300)
+        repeat(2) { after(230).let { assertTrue("off $it", it < 60) }; after(230).let { assertTrue("on $it", it > 300) } }
+        idle(); seen = 0; lens.endSuggestion(); seen = 0
+        lens.showSuggestion("p44", null) { seen++ }
         idle(); idle()
         assertTrue(ringPixels(root, "ring-home") > 300)
         assertEquals(0, seen)
-        repeat(6) { idle() }
+        repeat(13) { idle() }
+        assertTrue("still there after 9 seconds", ringPixels(root, "ring-home") > 300)
+        repeat(2) { idle() }
         assertEquals("gone by itself", 0, ringPixels(root, "ring-gone"))
         assertEquals(1, seen)
         // left at once: not seen, so it may come again

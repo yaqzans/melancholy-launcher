@@ -86,10 +86,32 @@ class RoutineActivity : AppCompatActivity() {
 
         page.buttons(R.string.routine_teach to { pickApp(apps) })
 
-        if (r.learned.watching.isNotEmpty()) {
+        if (r.rings.isNotEmpty()) {
+            page.heading(R.string.routine_rings)
+            val c = page.card()
+            val day = "EEEE"
+            for ((g, answer) in r.rings) {
+                val at = Calendar.getInstance().apply { timeInMillis = g.at }; val minute = at.get(Calendar.HOUR_OF_DAY) * 60 + at.get(Calendar.MINUTE)
+                val words = whyText(g.why)
+                val came = getString(when (answer) { Habits.Answer.TAKEN -> R.string.routine_ring_taken; Habits.Answer.LATER -> R.string.routine_ring_later
+                    Habits.Answer.PASSED -> R.string.routine_ring_passed; Habits.Answer.OPEN -> R.string.routine_ring_open })
+                page.row(c, name(g.pkg), words + "\n" + getString(R.string.routine_ring_line, DateFormat.format(day, g.at), DateFormat.getTimeFormat(this).format(g.at), came), icon(g.pkg)) {
+                    val taught = r.learned.slots.filter { it.told && it.pkg == g.pkg }.minByOrNull { Math.abs(it.centre - minute) }
+                    if (g.why == null && taught != null) askAbout(taught, sure = true) // yours: to take back, not to skip
+                    // a guess about its hours looks three hours ahead
+                    else askAbout(g.pkg, Habits.Skip(g.pkg, g.why ?: Habits.Why.TIME, Habits.EVERY_DAY, minute, minute, (minute + if (g.why == null) 60 else 180) % 1440), words)
+                }
+            }
+        }
+
+        if (r.learned.watching.isNotEmpty() || r.learned.nearly.isNotEmpty()) {
             page.heading(R.string.routine_watching)
             val c = page.card()
-            for (s in r.learned.watching) page.row(c, name(s.pkg), whenText(this, s) + "\n" + getString(if (s.doubted) R.string.routine_doubted else R.string.routine_maybe, s.hits, s.chances), icon(s.pkg), getString(R.string.routine_right), true) { askAbout(s, sure = false) }
+            for (s in r.learned.watching) page.row(c, name(s.pkg), whenText(this, s) + "\n" + getString(if (s.doubted) R.string.routine_doubted else if (someDays(s)) R.string.routine_some else R.string.routine_maybe, s.hits, s.chances), icon(s.pkg), getString(R.string.routine_right), true) { askAbout(s, sure = false) }
+            for (f in r.learned.nearly) {
+                val first = f.after == Habits.FIRST; val words = if (first) getString(R.string.routine_first) else getString(R.string.routine_after, name(f.after))
+                page.row(c, name(f.pkg), words + "\n" + getString(R.string.routine_seen_times, f.hits, f.chances), icon(f.pkg)) { askAbout(f.pkg, Habits.Skip(f.pkg, if (first) Habits.Why.FIRST else Habits.Why.AFTER), words) }
+            }
         }
         if (r.left.isNotEmpty()) {
             page.heading(R.string.routine_left)
@@ -150,7 +172,7 @@ class RoutineActivity : AppCompatActivity() {
         val b = AlertDialog.Builder(this).setTitle(name(s.pkg)).setMessage(whenText(this, s))
             .setNeutralButton(R.string.routine_never_ask) { _, _ -> tell { Suggestions.setNever(this, s.pkg, true) } }
         if (sure) b.setPositiveButton(R.string.routine_untell) { _, _ -> tell { Suggestions.untell(this, s) } }.setNegativeButton(android.R.string.cancel, null)
-        else b.setPositiveButton(R.string.routine_yes) { _, _ -> tell { Suggestions.teach(this, s.pkg, s.days, s.from, s.to) } }
+        else b.setPositiveButton(R.string.routine_yes) { _, _ -> if (someDays(s)) pickDays(s.pkg, s) else tell { Suggestions.teach(this, s.pkg, s.days, s.from, s.to) } }
             .setNegativeButton(R.string.routine_skip) { _, _ -> tell { Suggestions.skip(this, skip, true) } }
         b.show()
     }
@@ -161,6 +183,15 @@ class RoutineActivity : AppCompatActivity() {
             .setPositiveButton(R.string.routine_keep, null)
             .setNegativeButton(R.string.routine_skip) { _, _ -> tell { Suggestions.skip(this, skip, true) } }
             .setNeutralButton(R.string.routine_never_ask) { _, _ -> tell { Suggestions.setNever(this, pkg, true) } }.show()
+    }
+
+    private fun whyText(why: Habits.Why?): String = when (why) {
+        null, Habits.Why.TIME -> getString(R.string.why_time)
+        Habits.Why.AFTER -> getString(R.string.why_after)
+        Habits.Why.FIRST -> getString(R.string.why_first)
+        Habits.Why.HEADPHONES -> getString(R.string.routine_headphones)
+        Habits.Why.CHARGING -> getString(R.string.routine_charger)
+        else -> triggerText(why, "")
     }
 
     private fun skipText(k: Habits.Skip): String = when (k.why) {
@@ -177,6 +208,10 @@ class RoutineActivity : AppCompatActivity() {
         Habits.Why.EVENT -> if (about.isEmpty()) getString(R.string.routine_event_any) else getString(R.string.routine_event, about)
         Habits.Why.CALL -> getString(R.string.routine_call)
         Habits.Why.PLACE -> if (about.isEmpty()) getString(R.string.why_place) else getString(R.string.routine_place, about)
+        Habits.Why.BACK -> getString(R.string.why_back)
+        Habits.Why.PHASE -> getString(R.string.why_phase)
+        Habits.Why.DAYS -> getString(R.string.why_days)
+        Habits.Why.NOTICE -> getString(R.string.why_notice)
         else -> getString(R.string.why_missed)
     }
 
@@ -353,11 +388,12 @@ class RoutineActivity : AppCompatActivity() {
         apps.setOnItemClickListener { _, _, i, _ -> val pkg = shown[i].second; dialog.dismiss(); pickDays(pkg) }
     }
 
-    private fun pickDays(pkg: String) {
+    // [hours]: its time is known, only which days it is on is not
+    private fun pickDays(pkg: String, hours: Habits.Slot? = null) {
         val s = DateFormatSymbols()
         val first = (Calendar.getInstance().firstDayOfWeek + 5) % 7
         val order = (0..6).map { (first + it) % 7 }
-        val on = BooleanArray(7) { true }
+        val on = BooleanArray(7) { hours == null }
         val d = AlertDialog.Builder(this).setTitle(getString(R.string.routine_teach_days, name(pkg)))
             .setMultiChoiceItems(order.map { s.weekdays[if (it == 6) 1 else it + 2] }.toTypedArray(), on) { dialog, i, yes ->
                 on[i] = yes
@@ -366,11 +402,13 @@ class RoutineActivity : AppCompatActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.routine_next) { _, _ ->
                 val days = order.indices.filter { on[it] }.fold(0) { set, i -> set or (1 shl order[i]) }
-                pickTime(R.string.routine_teach_from, 8 * 60) { from ->
+                if (hours != null) tell { Suggestions.teach(this, pkg, days, hours.from, hours.to) }
+                else pickTime(R.string.routine_teach_from, 8 * 60) { from ->
                     pickTime(R.string.routine_teach_to, (from + 60) % 1440) { to -> taught(pkg, days, from, to) }
                 }
             }.create()
         d.show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = on.any { it }
     }
 
     private fun pickTime(title: Int, at: Int, then: (Int) -> Unit) {
@@ -414,7 +452,7 @@ class RoutineActivity : AppCompatActivity() {
 
         /** "Still learning: day 12 of 14. The first ring can come on Saturday 26 December." */
         @JvmStatic
-        fun stillLearning(c: Context, l: Suggestions.Learning): String = c.getString(R.string.suggestions_learning, l.day, nickrout.lenslauncher.util.Habits.MIN_RECORD_DAYS,
+        fun stillLearning(c: Context, l: Suggestions.Learning): String = c.getString(R.string.suggestions_learning, l.day, nickrout.lenslauncher.util.Clues.MIN_DAYS,
             DateFormat.format(DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEdMMMM"), l.firstAt))
 
         fun daysText(c: Context, days: Int): String {
@@ -433,9 +471,12 @@ class RoutineActivity : AppCompatActivity() {
             }.replaceFirstChar { it.uppercase() }
         }
 
+        // on less than half of all days: "every day" would be a lie
+        private fun someDays(s: Habits.Slot) = s.days == Habits.EVERY_DAY && s.hits * 2 < s.chances
+
         fun whenText(c: Context, s: Habits.Slot): String {
             fun clock(m: Int) = DateFormat.getTimeFormat(c).format(Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, m / 60); set(Calendar.MINUTE, m % 60) }.time)
-            val days = daysText(c, s.days)
+            val days = if (someDays(s)) c.getString(R.string.routine_some_days) else daysText(c, s.days)
             return if (s.loose) c.getString(R.string.routine_between, days, clock(s.from), clock(s.to))
             else c.getString(R.string.routine_around, days, clock(s.centre))
         }

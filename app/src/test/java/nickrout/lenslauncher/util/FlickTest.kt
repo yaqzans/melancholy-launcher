@@ -80,19 +80,21 @@ class FlickTest {
 
     @Test
     fun theLastApp() {
-        val apps = setOf("a", "b", "c"); val now = 1_000_000_000L; val lock = ""
-        fun f(p: String) = p
-        // each a second after the other, home the last of them, at [now]
-        fun at(ms: Long, vararg seen: String) = LastApps.pick(LastApps.trailOf(seen.mapIndexed { i, p -> LastApps.Seen(now - (seen.size - 1 - i) * 1000L, p.ifEmpty { null }) }, apps, "home", now + ms), now + ms)?.pkg
-        assertEquals("just out of b: the one before", "a", at(500, f("a"), f("home"), f("b"), f("home")))
-        assertEquals("a while later: the last one", "b", at(70_000, f("a"), f("home"), f("b"), f("home")))
-        assertEquals("locked in between: the last one", "b", at(500, f("a"), f("b"), f("home"), lock, f("home")))
-        assertEquals("only one: that one", "a", at(500, f("a"), f("home"))); assertNull(at(500, f("home")))
-        assertEquals("dialogs, permission pages and hidden things do not count", "a", at(500, f("a"), f("system"), f("b"), f("b"), f("permission"), f("home")))
-        // out of b, an hour on home, a look at the launcher's settings: not "just out of b"
-        val hour = listOf(LastApps.Seen(1, "a"), LastApps.Seen(2, "b"), LastApps.Seen(3, "home"), LastApps.Seen(3_600_000, "home"))
-        assertEquals("b", LastApps.pick(LastApps.trailOf(hour, apps, "home", 3_600_100), 3_600_200)?.pkg); assertEquals(3L, LastApps.trailOf(hour, apps, "home", 3_600_100).leftAt)
-        assertEquals("the same app twice is one app", "a", at(500, f("a"), f("b"), f("home"), f("b"), f("home")))
+        val apps = setOf("a", "b", "c")
+        // what came to the front and for how long, home the last of them; asked [after] later
+        fun at(after: Long, vararg stays: Pair<String, Long>): LastApps.Was? {
+            var t = 1_000_000_000L
+            val seen = stays.map { (p, ms) -> LastApps.Seen(t, p.substringBefore('/'), p.substringAfter('/', "")).also { t += ms } } + LastApps.Seen(t, "home")
+            return LastApps.lastOf(seen, apps, "home", t + after)
+        }
+        for (after in listOf(1L, 500L, 59_000L, 61_000L, 3_600_000L, 40_000_000L))
+            assertEquals("the last one, however long ago", "b", at(after, "a" to 60_000L, "home" to 900L, "b" to 60_000L)?.pkg)
+        assertEquals("a look at home's own pages in between", "b", at(500, "a" to 9_000L, "b" to 9_000L, "home" to 70_000L, "home" to 4_000L)?.pkg)
+        assertEquals("a browser that only passed a link on", "a", at(500, "a" to 9_000L, "b" to 80L)?.pkg)
+        assertEquals("the app the link went to", "c", at(500, "a" to 9_000L, "b" to 80L, "c" to 9_000L)?.pkg)
+        assertEquals("dialogs, permission pages and hidden things do not count", "b", at(500, "a" to 9_000L, "b" to 9_000L, "permission" to 9_000L)?.pkg)
+        assertEquals("quick pages of one app are one stay, on its newest page", LastApps.Was("b", "Two"), at(500, "a" to 9_000L, "b/One" to 300L, "b/Two" to 300L))
+        assertNull(at(500)); assertNull(at(500, "a" to 80L))
     }
 
     @Test
@@ -118,9 +120,9 @@ class FlickTest {
     @Test
     fun itSaysHowFarItIsWithLearning() {
         val z = java.util.TimeZone.getTimeZone("Asia/Dhaka"); val f = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").apply { timeZone = z }; fun at(s: String) = f.parse(s)!!.time
-        val start = at("2026-12-13 01:08"); val l = Suggestions.learningOn(start, at("2026-12-24 21:10"), z)!!
-        assertEquals(13, l.day); assertEquals("2026-12-26 04:00", f.format(l.firstAt))
-        assertNotNull(Suggestions.learningOn(start, at("2026-12-26 03:59"), z)); assertNull(Suggestions.learningOn(start, at("2026-12-26 04:01"), z)); assertNull(Suggestions.learningOn(0L, start, z))
+        val start = at("2026-12-13 01:08"); val l = Suggestions.learningOn(start, at("2026-12-17 21:10"), z)!!
+        assertEquals(6, l.day); assertEquals("2026-12-19 04:00", f.format(l.firstAt))
+        assertNotNull(Suggestions.learningOn(start, at("2026-12-19 03:59"), z)); assertNull(Suggestions.learningOn(start, at("2026-12-19 04:01"), z)); assertNull(Suggestions.learningOn(0L, start, z))
         // exactly when the engine itself starts to speak
         val opens = mapOf("a" to (0..13).map { at("2026-12-13 12:00") + it * 86_400_000L })
         assertTrue(Habits.learn(opens, at("2026-12-26 03:00"), start, z).model == null); assertTrue(Habits.learn(opens, at("2026-12-26 05:00"), start, z).model != null)

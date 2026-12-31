@@ -197,6 +197,8 @@ class SmartSearchTest {
     @Test
     fun itSaysWhatItNoticed() {
         val a = Robolectric.buildActivity(RoutineActivity::class.java).setup().get(); idle()
+        // the page gathers its own first, and on a busy computer that ended after this list was put in
+        Thread.getAllStackTraces().keys.filter { it.name == "routine" }.forEach { it.join(20_000) }; idle()
         a.noticed = listOf(Notices.Notice(Notices.Kind.FLICK_SWAP, listOf("p.messages", "p.notes"), 14, 5), Notices.Notice(Notices.Kind.OLD, listOf("p.files", "p.zoom"), 2))
         val r = Suggestions.Routine(nickrout.lenslauncher.util.Habits.Learned(emptyList(), emptyList()), emptyList(), 20, 900, null, triggered = listOf(Suggestions.Triggered("p.music", nickrout.lenslauncher.util.Habits.Why.DEVICE, "Buds Pro", 7, 8),
             Suggestions.Triggered("p.clock", nickrout.lenslauncher.util.Habits.Why.PLACE, "8:50 am", 9, 10), Suggestions.Triggered("p.zoom", nickrout.lenslauncher.util.Habits.Why.EVENT, "Class", 6, 8), Suggestions.Triggered("p.notes", nickrout.lenslauncher.util.Habits.Why.CALL, "", 5, 9)))

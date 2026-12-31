@@ -134,10 +134,6 @@ object UsageTracker {
     @JvmStatic
     fun opens(identifier: String): Int = synchronized(lock) { counts[identifier] ?: 0 }
 
-    /** When an app was last opened from the launcher, 0 if never. */
-    @JvmStatic
-    fun lastLaunchAt(): Long = synchronized(lock) { launches.values.maxOfOrNull { it.lastOrNull() ?: 0L } ?: 0L }
-
     /** All opens in the window, every app. */
     @JvmStatic
     fun totalOpens(): Int = synchronized(lock) { total }

@@ -94,19 +94,35 @@ class PanelPagesTest {
         val learned = Habits.Learned(listOf(slot("Workout", mixed, 540, 430, 640, 8, 9), slot("Uber", sunThu, 1110, 1100, 1120, 13, 15)),
             listOf(Habits.Follow("Spotify", "Maps", 6, 7, 0.8)), listOf(Habits.Follow("Fitbit", Habits.FIRST, 10, 12, 0.8)), listOf(slot("FotMob", 0b1000001, 350, 340, 386, 3, 4)))
         val r = Suggestions.Routine(learned, listOf(slot("TikTok", Habits.EVERY_DAY, 1380, 1375, 1390, 9, 10) to R.string.routine_left_limit), 23, 2140, "Uber",
-            never = setOf("Uber"), skips = listOf(Habits.Skip("Facebook", Habits.Why.TIME, sunThu, 780)), top = setOf("Instagram", "Facebook"))
+            never = setOf("Uber"), skips = listOf(Habits.Skip("Facebook", Habits.Why.TIME, sunThu, 780)), top = setOf("Instagram", "Facebook"),
+            rings = listOf(Habits.Rings.Ring("Uber@BACK", 1_798_700_000_000L) to Habits.Answer.TAKEN, Habits.Rings.Ring("Foodpanda@AFTER", 1_798_690_000_000L) to Habits.Answer.PASSED, Habits.Rings.Ring("Uber@1110", 1_798_600_000_000L) to Habits.Answer.LATER))
         a.show(r, setOf("Uber"), listOf(Habits.Tested("Uber", 5, 5), Habits.Tested("Workout", 3, 2)))
         val root = a.window.decorView
         root.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(root.width * 9 / 2, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
         draw(root, "routine")
         val w = words(root).joinToString("\n").replace('\u202f', ' ')
-        for (x in listOf("Sunday to Thursday, around 6:30 PM", "Sun, Tue, Thu, between 7:10 AM and 10:40 AM", "First thing when you pick up", "Right after Maps", "Right 7 of 8 times", "Sunday and Monday, around", "Not enough to be sure", "Has a daily limit", "Skipped habits", "Sunday to Thursday, around 1:00 PM", "right now: Instagram, Facebook"))
+        for (x in listOf("Sunday to Thursday, around 6:30 PM", "Sun, Tue, Thu, between 7:10 AM and 10:40 AM", "First thing when you pick up", "Right after Maps", "Right 7 of 8 times", "Sunday and Monday, around", "Not a firm habit yet", "Rings lately", "You keep coming back to it", "What usually comes next", "You did not open it", "You opened it a while later", "Has a daily limit", "Skipped habits", "Sunday to Thursday, around 1:00 PM", "right now: Instagram, Facebook"))
             assertTrue("$x missing in\n$w", x in w)
         draw(root, "routine")
         tap(root, a.getString(R.string.routine_show))
         val i = Shadows.shadowOf(a).nextStartedActivity
         assertEquals("Uber", i.getStringExtra(HomeActivity.EXTRA_SHOW_GLOW))
+    }
+
+    @Test
+    fun confirmingSomeDaysAsksWhichOnes() {
+        Locale.setDefault(Locale.US)
+        val a = Robolectric.buildActivity(RoutineActivity::class.java).setup().get()
+        val l = Habits.Learned(emptyList(), emptyList(), watching = listOf(Habits.Slot("Uber", 1200, 30, Habits.EVERY_DAY, 6, 21, 0.3, 1190, 1215)))
+        a.show(Suggestions.Routine(l, emptyList(), 21, 900, null), setOf("Uber"), null)
+        assertTrue(words(a.window.decorView).any { it.startsWith("Some days, around") && "6 of the last 21 days" in it })
+        tap(a.window.decorView, "Uber")
+        (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog).getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val d = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        assertEquals(7, d.listView.count); assertEquals("none ticked for you", 0, d.listView.checkedItemCount)
+        assertTrue(!d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).isEnabled)
     }
 
     @Test

@@ -74,7 +74,7 @@
     <string name="tour_body_looks">Tap the one you like: your home wears it right away. You can change every part of it later.</string>
     <string name="tour_tip_looks">Settings › Home. Every look there shows on your own home before you use it.</string>
     <string name="tour_title_learns">It learns your routine</string>
-    <string name="tour_body_learns">White rings: the apps you use most. A green ring, for a few seconds: the app you usually open around now. It needs about two weeks, and stays on this phone.</string>
+    <string name="tour_body_learns">White rings: the apps you use most. A green ring, for a few seconds: the app you probably want next. It needs about a week, and stays on this phone.</string>
     <string name="tour_tip_learns">Settings › Home › Your routine: confirm, skip or teach it a habit. The green ring needs Usage access, on the last page.</string>
     <string name="tour_art_around_now">around now</string>
     <string name="setting_looks">Ready-made looks</string>
@@ -168,7 +168,7 @@
     <string name="setting_flick">Flick to open</string>
     <string name="setting_flick_apps">Choose flick apps</string>
     <string name="flick_apps_none">None yet. Tap to choose from all your apps</string>
-    <string name="setting_tap_last">Tap for the last app\nTap the joystick to go back to your last app. Just came out of it? Then the one before, so tapping flips between two</string>
+    <string name="setting_tap_last">Tap for the last app\nTap the joystick to open the app you were in last, also when you just came out of it</string>
     <string name="tap_last_none">No earlier app yet</string>
     <string name="flick_title">Flick to open</string>
     <string name="flick_note">Three apps, three directions. A quick flick of the joystick opens one without looking. Slower than a flick, it moves the crosshair, as always.</string>
@@ -267,7 +267,7 @@
     <string name="setup_usage">Usage access</string>
     <string name="setup_usage_why">Suggestions, usage rings from your phone\'s screen time, and the Today card</string>
     <string name="setup_notifications">Notification access</string>
-    <string name="setup_notifications_why">Dots on apps with notifications waiting. Nothing is saved or sent</string>
+    <string name="setup_notifications_why">Dots on apps with notifications waiting. With Suggestions on it remembers which app had something new and when, on this phone only</string>
     <string name="setup_accessibility">Accessibility</string>
     <string name="setup_accessibility_why">Lets the gesture line lock the phone and open notifications. Reads nothing on your screen</string>
     <string name="setup_calendar">Calendar</string>
@@ -773,11 +773,11 @@
     <string name="setting_vibrate_app_launch">Vibrate on app launch\nA tick when you lift your finger to open an app</string>
     <string name="setting_show_name_app_hover">Show name on app hover\nThe name of the app under your finger appears above it</string>
     <string name="setting_show_touch_selection">Show touch circle\nA ring in the highlight colour where your finger is</string>
-    <string name="setting_suggestions">Suggestions\nA green ring comes up for a few seconds on the app you usually open around now. It learns this on your phone, from your last weeks. Needs Usage access</string>
+    <string name="setting_suggestions">Suggestions\nA green ring comes up for a few seconds on the app you probably want next. It learns this on your phone, from your last weeks. Needs Usage access</string>
     <string name="setting_suggestions_learned">Your routine\nThe habits it found, a place to teach it yours, and the apps to leave out</string>
     <string name="suggestions_learning">Still learning: day %1$d of %2$d. The first ring can come on %3$s. What you teach it works at once</string>
     <string name="suggestions_every_day">every day</string>
-    <string name="suggestions_how">How it decides: for every app it looks at the past weeks and asks how often you opened it within the hour from this very time on, on this day of the week, and right after what you just used. Then it compares that with how much you use the app at any other moment, so an app you open all day needs a time that really stands out. A day of the week counts on its own once it has seen it four times. It also checks its own guesses against what you really did, and stops for an app when they do not come true. Alarms, calls and apps opened by other apps do not count.</string>
+    <string name="suggestions_how">How it decides: it looks for five things in your past weeks. What you usually open right after another app, what comes first after a long break, what you keep coming back to, what has its own hours or its own days of the week, any mix of them, and what you use at the same time these days. Each guess is compared with how often you open that app anyway, so an app you open all day long never gets one. Something new in an app, a place you get to, a call that ended, headphones or the charger count too, where it is allowed to know. It also keeps score: a kind of guess that keeps being wrong about you, or about one app, goes quiet until it is right again, and for most guesses a ring you follow or pass over counts extra. It is a hint and will be wrong now and then. The ring stays for a few seconds, and the same app gets such a guess at most twice a day. An app at a clear time on most days counts as a firm habit after two weeks. Focus apps and apps with a daily limit never get the ring. Alarms, calls and apps opened by other apps do not count. Everything stays on this phone.</string>
     <string name="usage_access_title">Needs Usage access</string>
     <string name="usage_access_why">This learns from Android\'s record of which apps you open and when. Find Melancholy in the next list and turn it on. What it learns stays on this phone.</string>
     <string name="usage_access_not_now">Not now</string>
@@ -841,7 +841,7 @@
         <item quantity="one">Learned from %1$d day and %2$d opens. All of it stays on this phone.</item>
         <item quantity="other">Learned from %1$d days and %2$d opens. All of it stays on this phone.</item>
     </plurals>
-    <string name="routine_sure">Sure of these: they get the ring</string>
+    <string name="routine_sure">These can get the ring</string>
     <string name="routine_now">Ringed now</string>
     <string name="routine_around">%1$s, around %2$s</string>
     <string name="routine_between">%1$s, between %2$s and %3$s</string>
@@ -851,9 +851,9 @@
     <string name="routine_seen">On %1$d of the last %2$d such days</string>
     <string name="routine_seen_times">%1$d of the last %2$d times</string>
     <string name="routine_none">Nothing yet</string>
-    <string name="routine_none_why">It needs at least two weeks of use before it says anything, and about a month for something you do once a week. You can also teach it a habit</string>
+    <string name="routine_none_why">It needs a week of use before its first guess, two for a firm habit, and about a month for something you do once a week. You can also teach it a habit</string>
     <string name="routine_watching">Still watching</string>
-    <string name="routine_maybe">%1$d of %2$d such days so far. Not enough to be sure, so no ring yet</string>
+    <string name="routine_maybe">%1$d of %2$d such days so far. Not a firm habit yet</string>
     <string name="routine_left">Known, but left out on purpose</string>
     <string name="routine_left_limit">Has a daily limit</string>
     <string name="routine_left_focus">A focus app</string>
@@ -862,7 +862,7 @@
     <string name="routine_quiet">It would have stayed quiet</string>
     <string name="routine_score">Right %1$d of %2$d times</string>
     <string name="routine_score_app">Right %1$d of the %2$d times it would have had the ring</string>
-    <string name="routine_test_how">Each day played again, knowing only the days before it. Right means you opened the app within the hour</string>
+    <string name="routine_test_how">Each day played again, knowing only the days before it. Right means you opened the app soon after: within half an hour to three hours, depending on the kind of guess</string>
     <string name="routine_show">Show me the ring</string>
     <string name="routine_show_note">This is how a suggestion looks, for a few seconds</string>
     <string name="routine_forget_ask">Forget everything it has learned and everything you taught it, and start again?</string>
@@ -882,7 +882,7 @@
     <string name="perm_on">Allowed</string>
     <string name="perm_off">Off</string>
     <string name="perm_usage_why">Suggestions, Cool-down, daily limits, usage rings by screen time, and the Today card. Which apps you open and when, never what you do in them</string>
-    <string name="perm_notifications_why">Dots on apps with notifications, and holding them back in focus hours. What they say is read only if you turn on Read a message without opening it, and never saved or sent</string>
+    <string name="perm_notifications_why">Dots on apps with notifications, and holding them back in focus hours. With the dots and Suggestions on, it also remembers which app had something new and when, on this phone only. What they say is read only if you turn on Read a message without opening it, and never saved or sent</string>
     <string name="perm_accessibility_why">Lock the phone and open notifications with a swipe, and stop focus apps opened from outside home. Reads nothing on your screen</string>
     <string name="perm_calendar_why">Your next event under the date, the calendar card, and habits around your events. Read on this phone only</string>
     <string name="perm_location_why">The weather on home. A rough area (about 1 km) is sent to Open-Meteo, the free weather service, and nowhere else. Learn by place, if you switch it on, keeps it on this phone</string>
@@ -937,6 +937,18 @@
     <string name="why_event_any">Around an event</string>
     <string name="why_call">After a call</string>
     <string name="why_place">When you get here</string>
+    <string name="why_back">You keep coming back to it</string>
+    <string name="why_notice">Something new came in</string>
+    <string name="routine_rings">Rings lately</string>
+    <string name="routine_ring_line">%1$s, %2$s. %3$s</string>
+    <string name="routine_ring_taken">You opened it</string>
+    <string name="routine_ring_later">You opened it a while later</string>
+    <string name="routine_ring_passed">You did not open it</string>
+    <string name="routine_ring_open">Not opened yet</string>
+    <string name="why_days">One of its days</string>
+    <string name="routine_some_days">Some days</string>
+    <string name="routine_some">%1$d of the last %2$d days. Not a firm habit yet</string>
+    <string name="why_phase">Around now, these days</string>
     <string name="why_missed">Not opened yet today</string>
     <string name="why_chat">Opens %1$s</string>
     <string name="routine_device">After %1$s connects</string>
@@ -949,7 +961,7 @@
     <string name="routine_places_on">It notices when you get to a place you often go to. Kept to about 1 km, on this phone only</string>
     <string name="routine_places_off">For an app you open when you get somewhere, such as work. It needs your rough location, which never leaves the phone for this</string>
     <string name="routine_others">Also noticed</string>
-    <string name="routine_others_line">The time and day, the app before, headphones or a car by name, the charger, a call that ended%1$s. Each one has to show a habit of yours before it rings</string>
+    <string name="routine_others_line">What you opened just before, what you keep coming back to, the time and day, headphones or a car by name, the charger, a call that ended%1$s. Each one has to show a habit of yours before it rings</string>
     <string name="routine_others_events">, and events in your calendar</string>
     <string name="noticed">It noticed</string>
     <string name="noticed_not_now">No thanks</string>

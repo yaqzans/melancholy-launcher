@@ -138,7 +138,7 @@ object SettingsMatch {
         "setting_joystick" to "round button bottom corner one hand reach thumb knob controller remove",
         "setting_joystick_style" to "knob design hide invisible look",
         "setting_joystick_speed" to "sensitivity faster slower cursor",
-        "setting_tap_last" to "previous old earlier app before switch back recent tap joystick toggle alt tab return",
+        "setting_tap_last" to "previous recent earlier app before back return reopen tap joystick",
         "setting_favour_used" to "prefer between two icons gap lean assist aim smarter wrong app nearest most used more favour help",
         "setting_magnet" to "snap pull stick to nearest app aim assist",
         "setting_magnet_strength" to "snap pull aim assist stronger weaker",

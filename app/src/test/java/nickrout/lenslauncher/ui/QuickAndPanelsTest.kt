@@ -139,9 +139,10 @@ class QuickAndPanelsTest {
         val a = home(); val joy = a.findViewById<View>(R.id.joystick_home)
         s.save(Settings.KEY_TAP_LAST, false); touch(joy, 0f, 0f, 70); assertNull(opened())
         s.save(Settings.KEY_TAP_LAST, true)
-        LastApps::class.java.getDeclaredField("trail").apply { isAccessible = true }.set(null, LastApps.Trail(listOf(LastApps.Was("p5"), LastApps.Was("p9")), System.currentTimeMillis()))
-        touch(joy, 1f, 2f, 70); repeat(5) { Thread.sleep(20); idle(50) }; assertEquals("just out of p5: p9", "p9", opened())
-        LastApps::class.java.getDeclaredField("trail").apply { isAccessible = true }.set(null, LastApps.Trail(emptyList(), 0L))
+        val last = LastApps::class.java.getDeclaredField("last").apply { isAccessible = true }; last.set(null, LastApps.Was("p5"))
+        touch(joy, 1f, 2f, 70); repeat(5) { Thread.sleep(20); idle(50) }; assertEquals("p5", opened())
+        touch(joy, 0f, 0f, 70); repeat(5) { Thread.sleep(20); idle(50) }; assertEquals("and p5 again, never another", "p5", opened())
+        last.set(null, null)
         touch(joy, 0f, 0f, 70); repeat(5) { Thread.sleep(20); idle(50) }; assertNull(opened())
     }
 

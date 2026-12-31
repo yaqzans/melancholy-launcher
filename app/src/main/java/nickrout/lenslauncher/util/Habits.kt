@@ -21,6 +21,8 @@ import kotlin.math.pow
  * Then it learns from itself ([trust]): its guesses of the last weeks are held against what really happened, and an app for
  * which they did not come true gets no ring until they do.
  *
+ * Few lives have habits this firm. What else speaks for an app, above all what just happened, is in [Clues]; [rank] puts both together.
+ *
  * The numbers were chosen by playing the days of real people forwards (docs/DECISIONS.md, 2026-12-23).
  * A day here starts at 4 am, so an app opened at 12:30 am belongs to the evening before.
  */
@@ -72,17 +74,23 @@ object Habits {
     class Learned(val slots: List<Slot>, val follows: List<Follow>, val firsts: List<Follow> = emptyList(),
                   /** Starting to look like habits, no ring yet. */ val watching: List<Slot> = emptyList(),
                   internal val model: Model? = null, internal val skips: List<Skip> = emptyList(),
-                  /** By app: how many of its guesses came true, of how many. */ val trust: Map<String, Pair<Int, Int>> = emptyMap()) {
+                  /** By app: how many of its guesses came true, of how many. */ val trust: Map<String, Pair<Int, Int>> = emptyMap(),
+                  /** Things that often follow one another, not often enough for a ring yet. */ val nearly: List<Follow> = emptyList(),
+                  internal val past: Clues.Past? = null, internal val record: Clues.Record = Clues.Record()) {
         fun with(slots: List<Slot> = this.slots, follows: List<Follow> = this.follows, firsts: List<Follow> = this.firsts, watching: List<Slot> = this.watching,
-                 skips: List<Skip> = this.skips, trust: Map<String, Pair<Int, Int>> = this.trust) = Learned(slots, follows, firsts, watching, model, skips, trust)
+                 skips: List<Skip> = this.skips, trust: Map<String, Pair<Int, Int>> = this.trust, nearly: List<Follow> = this.nearly, record: Clues.Record = this.record) =
+            Learned(slots, follows, firsts, watching, model, skips, trust, nearly, past, record)
     }
 
-    enum class Why { TIME, AFTER, FIRST, HEADPHONES, CHARGING, DEVICE, EVENT, CALL, PLACE, /** A habit you confirmed whose time went by without it. */ MISSED }
+    enum class Why { TIME, AFTER, FIRST, HEADPHONES, CHARGING, DEVICE, EVENT, CALL, PLACE, /** A habit you confirmed whose time went by without it. */ MISSED,
+        /** Opened again and again just now. */ BACK, /** Opened at this time on the last days. */ PHASE,
+        /** Something new came in. */ NOTICE, /** One of its days of the week. */ DAYS }
 
     /** A suggestion for right now. */
     data class Pick(val pkg: String, val score: Double, val why: Why, /** Which habit this is. */ val key: String = "$pkg@$why",
                     /** How likely within the hour, and how likely at any moment. */ val odds: Double = 1.0, val usual: Double = 0.0,
-                    /** What set it off, where that has a name: the device, the event. */ val about: String = "")
+                    /** What set it off, where that has a name: the device, the event. */ val about: String = "",
+                    /** A guess from [Clues], not a firm habit. */ val hint: Boolean = false)
 
     private class When(val day: Long, val weekday: Int, val minute: Int) // minute counts from 4 am
 
@@ -206,37 +214,34 @@ object Habits {
         val enough = today - at(start, zone).day >= MIN_RECORD_DAYS
         val seen = opens.mapValues { e -> e.value.map { at(it, zone) }.filter { it.day in first until today } }
         val live = seen.values.flatten().map { it.day }.toSet()
-        val slots = ArrayList<Slot>(); val watching = ArrayList<Slot>(); val follows = ArrayList<Follow>(); val firsts = ArrayList<Follow>()
+        val slots = ArrayList<Slot>(); val watching = ArrayList<Slot>()
+        val past = Clues.past(opens, now, zone); val onDays = past.onDays
+        fun clockAt(h: Double) = clock((h * 60).toInt())
         for ((i, pkg) in m.apps.withIndex()) {
             val mine = seen.getValue(pkg)
             val sure = inWords(pkg, m, i, mine, live, MIN_ODDS, MIN_LIFT)
             val (proved, notYet) = sure.partition { enough && it.hits >= if (Integer.bitCount(it.days) == 1) WEEKDAY_SEEN else 5 }
             slots += proved
-            if (proved.isEmpty()) watching += (notYet + if (notYet.isEmpty()) inWords(pkg, m, i, mine, live, 0.35, 0.15) else emptyList()).take(2)
-        }
-        if (enough) {
-            val line = opens.flatMap { (p, ts) -> ts.filter { at(it, zone).day in first until today }.map { it to p } }.sortedBy { it.first }
-            val raw = HashMap<String, Int>(); val hits = HashMap<Pair<String, String>, Int>()
-            for ((k, a) in line.withIndex()) {
-                val next = HashSet<String>(); var j = k + 1
-                while (j < line.size && line[j].first - a.first <= FOLLOW_MS) next += line[j++].second
-                raw[a.second] = (raw[a.second] ?: 0) + 1; for (p in next) hits[a.second to p] = (hits[a.second to p] ?: 0) + 1
-                if (k > 0 && a.first - line[k - 1].first >= BREAK_MS) { raw[FIRST] = (raw[FIRST] ?: 0) + 1; for (p in next + a.second) hits[FIRST to p] = (hits[FIRST to p] ?: 0) + 1 }
+            // an app in use all day has better and worse hours, and no routine: watching it tells nobody anything
+            val own = onDays[pkg] // Sundays only, or Sunday and Wednesday: says more than "some days"
+            // and the ones among them that are no firm habit yet: sure of Sunday, still watching Monday
+            val left = if (own == null) 0 else proved.filter { abs(from4am(it.centre) - own.centre * 60) <= it.spread + 30 }.fold(own.days) { d, s -> d and s.days.inv() }
+            if (own != null && left != 0) {
+                val on = mine.filter { left shr it.weekday and 1 == 1 && it.minute / 60.0 in own.from - 0.02..own.to }.map { it.day }.toSet().size
+                val turns = live.count { left shr (it + 3).mod(7) and 1 == 1 }
+                watching += Slot(pkg, clockAt(own.centre), 30, left, on, turns, on / turns.toDouble(), clockAt(own.from), clockAt(own.to))
             }
-            for ((pair, n) in hits) {
-                val (before, pkg) = pair
-                val i = m.apps.indexOf(pkg)
-                if (i < 0 || n < 5 || before == pkg) continue
-                val odds = chance(logit(m.usual[i]) + m.beforeSays(i, before))
-                if (odds < MIN_ODDS || odds - m.usual[i] < MIN_LIFT) continue
-                (if (before == FIRST) firsts else follows) += Follow(pkg, before, n, raw.getValue(before), odds)
-            }
+            else if (proved.isEmpty() && !past.busy(pkg)) watching += (notYet + if (notYet.isEmpty()) inWords(pkg, m, i, mine, live, maxOf(WATCH_ODDS, WATCH_TIMES * m.usual[i]), 0.0) else emptyList())
+                .sortedByDescending { it.odds * it.hits }.take(1)
         }
-        return Learned(slots.sortedBy { from4am(it.centre) }, follows.sortedByDescending { it.odds }, firsts.sortedByDescending { it.odds },
-            watching.sortedByDescending { it.odds }.take(MAX_WATCHED), if (enough) m else null)
+        val (sure, nearly) = past.sequences().partition { past.days.size >= Clues.MIN_DAYS && Clues.sure(it, past) }
+        return Learned(slots.sortedBy { from4am(it.centre) }, sure.filter { it.after != FIRST }, sure.filter { it.after == FIRST },
+            watching.sortedByDescending { it.odds * it.hits }.take(MAX_WATCHED), if (enough) m else null, nearly = nearly.take(MAX_WATCHED / 2), past = past)
     }
 
-    const val MAX_WATCHED = 4
+    const val MAX_WATCHED = 12
+    private const val WATCH_ODDS = 0.12    // worth an eye: now and then at this time,
+    private const val WATCH_TIMES = 2.5    // and this much more than at any other
 
     // the stretches of the week in which the time alone makes the app likely, put together over the weekdays that share them
     private fun inWords(pkg: String, m: Model, i: Int, mine: List<When>, live: Set<Long>, minOdds: Double, minLift: Double): List<Slot> {
@@ -287,6 +292,7 @@ object Habits {
     @JvmStatic
     @JvmOverloads
     fun rank(learned: Learned, opens: Map<String, List<Long>>, now: Long, zone: TimeZone = TimeZone.getDefault(),
+             /** No hint yet today: the first may be a little less sure. */ first: Boolean = false, live: Clues.Live = Clues.Live(),
              /** Asked for each habit: has it had its ring just now? */ may: (Pick) -> Boolean = { true }): List<Pick> {
         val w = at(now, zone)
         val out = HashMap<String, Pick>()
@@ -318,8 +324,19 @@ object Habits {
                 if (may(pick)) out[pkg] = pick
             }
         }
+        // below any firm habit, in their own order
+        learned.past?.let { past -> Clues.hints(past, learned.record, opens, now, first, zone, live).forEachIndexed { n, (c, p) ->
+            if (c.pkg !in out && !skipped(learned.skips, c, w)) Pick(c.pkg, MIN_LIFT - 0.01 * (n + 1), c.why, "${c.pkg}@${c.why}", p, c.luck, c.after, true).let { if (may(it)) out[c.pkg] = it }
+        } }
         return out.values.sortedByDescending { it.score }
     }
+
+    // a clue of the hours looks ahead: a skipped time that lies in there is skipped already now
+    private fun skipped(skips: List<Skip>, c: Clues.Clue, w: When) = skips.any { k -> k.pkg == c.pkg && (k.why == c.why && k.why != Why.TIME ||
+        c.kind.hours == 3.0 && (0..180 step 30).any { w.minute + it < 1440 && k.coversNow(w.weekday, clock(w.minute + it)) }) }
+
+    /** The one about to show stays, unless another fits clearly better. A mere hint never holds back anything. */
+    internal fun keep(same: Pick?, best: Pick?): Pick? = if (same != null && best != null && !same.hint && !best.hint && best.score < same.score + 0.1) same else best
 
     // what it says now, tempered by how its guesses for this app did. A few misses are normal: it is right more often than not,
     // not always
@@ -331,12 +348,14 @@ object Habits {
 
     /** With the record of its own guesses: habits of an app they did not come true for go back to being watched. */
     @JvmStatic
-    fun judged(learned: Learned, trust: Map<String, Pair<Int, Int>>): Learned {
-        val m = learned.model ?: return learned
+    @JvmOverloads
+    fun judged(learned: Learned, trust: Map<String, Pair<Int, Int>>, record: Clues.Record = Clues.Record()): Learned {
+        val (follows, less) = (learned.follows + learned.firsts).partition { Clues.stillSure(it, record, learned.past) }
+        val known = learned.with(follows = follows.filter { it.after != FIRST }, firsts = follows.filter { it.after == FIRST }, nearly = (less + learned.nearly).take(MAX_WATCHED / 2), record = record)
+        val m = learned.model ?: return known
         fun good(pkg: String, odds: Double) = trusted(trust[pkg], odds, m.usual[m.apps.indexOf(pkg)])
         val (sure, not) = learned.slots.partition { good(it.pkg, it.odds) }
-        return learned.with(sure, learned.follows.filter { good(it.pkg, it.odds) }, learned.firsts.filter { good(it.pkg, it.odds) },
-            learned.watching + not.map { it.copy(doubted = true) }.take(MAX_WATCHED), trust = trust)
+        return known.with(sure, watching = (not.map { it.copy(doubted = true) } + learned.watching).take(MAX_WATCHED), trust = trust)
     }
 
     /** A habit you confirmed or taught yourself: no proof needed. Minutes after midnight. */
@@ -378,7 +397,8 @@ object Habits {
             if (days == 0) null else if (days == s.days) s else s.copy(days = days)
         }
         fun kind(all: List<Follow>, why: Why) = all.filter { f -> skips.none { it.why == why && it.pkg == f.pkg } }
-        return learned.with(times(learned.slots), kind(learned.follows, Why.AFTER), kind(learned.firsts, Why.FIRST), times(learned.watching), skips)
+        return learned.with(times(learned.slots), kind(learned.follows, Why.AFTER), kind(learned.firsts, Why.FIRST), times(learned.watching), skips,
+            nearly = learned.nearly.filter { f -> skips.none { it.pkg == f.pkg && it.why == if (f.after == FIRST) Why.FIRST else Why.AFTER } })
     }
 
     /** The habit behind a [Pick.key], whatever its middle moved to since: the app, and its time of day if it has one. */
@@ -395,15 +415,40 @@ object Habits {
      * when home does, but not at every glance: after [RING_AGAIN_MS].
      */
     class Rings {
-        class Ring(val key: String, val at: Long)
+        class Ring(val key: String, val at: Long) {
+            val pkg get() = key.substringBefore('@')
+            /** The kind of guess, null for a firm habit (its key has the time of day). */
+            val why get() = key.substringAfter('@').let { k -> Why.values().firstOrNull { it.name == k } }
+            fun answer(opens: List<Long>, now: Long): Answer {
+                val h = why?.let { Clues.hours(it) } ?: 1.0
+                val next = opens.firstOrNull { it >= at - 15_000L } // tapped: the ring is noted a moment after
+                return when {
+                    next != null && next - at <= 5 * 60_000L -> Answer.TAKEN
+                    next != null && next - at <= h * HOUR_MS -> Answer.LATER
+                    now - at <= h * HOUR_MS -> Answer.OPEN
+                    else -> Answer.PASSED
+                }
+            }
+        }
         val all = ArrayList<Ring>()
 
-        fun mayShow(p: Pick, now: Long): Boolean = all.none { it.key.substringBefore('@') == p.pkg && now - it.at in 0 until RING_AGAIN_MS }
-        fun note(p: Pick, now: Long) { all += Ring(p.key, now) }
+        fun mayShow(p: Pick, now: Long): Boolean = all.none { it.key.substringBefore('@') == p.pkg && now - it.at in 0 until RING_AGAIN_MS } && (!p.hint || mayHint(p.pkg, now))
+        // a hint is only a guess: not right after another ring, and the same app at most twice in a day, well apart
+        private fun mayHint(pkg: String, now: Long) = all.none { now - it.at in 0 until HINT_AFTER_MS } &&
+            all.filter { it.key.substringBefore('@') == pkg && now - it.at in 0 until 18 * HOUR_MS }.let { l -> l.size < 2 && l.none { now - it.at < HINT_AGAIN_MS } }
+        /** No ring since 4 am. */
+        fun noneToday(now: Long, zone: TimeZone = TimeZone.getDefault()) = all.none { at(it.at, zone).day == at(now, zone).day }
+        // tapped while it shows, it is told twice: by the tap and by the ring going
+        fun note(p: Pick, now: Long) { if (all.none { it.key == p.key && now - it.at in 0 until 60_000L }) all += Ring(p.key, now) }
         fun forgetBefore(t: Long) { all.removeAll { it.at < t } }
     }
 
+    /** What came of a ring: opened within minutes, opened in the time it spoke of, not opened, or that time is not over. */
+    enum class Answer { TAKEN, LATER, PASSED, OPEN }
+
     const val RING_AGAIN_MS = 30 * 60_000L
+    private const val HINT_AFTER_MS = 20 * 60_000L
+    private const val HINT_AGAIN_MS = 90 * 60_000L
     /** How long after its time a habit you confirmed still asks, when it has not happened yet. */
     const val MISSED_MIN = 120
 
@@ -418,21 +463,22 @@ object Habits {
      * from [days] days ago on, those that had earned trust by then count as rings.
      */
     private fun play(opens: Map<String, List<Long>>, now: Long, start: Long, days: Int, allowed: (String) -> Boolean, zone: TimeZone, skips: List<Skip>,
-                     onRing: (Pick, Long) -> Unit): Pair<List<Tested>, Map<String, Pair<Int, Int>>> {
+                     onRing: (Pick, Long) -> Unit): Triple<List<Tested>, Map<String, Pair<Int, Int>>, Clues.Record> {
         val today = at(now, zone).day
         val first = at(start, zone).day
         val line = opens.flatMap { (p, ts) -> ts.map { it to p } }.sortedBy { it.first }
-        fun cameTrue(p: String, t: Long) = opens.getValue(p).let { l -> l.binarySearch(t).let { i -> l.getOrNull(if (i >= 0) i else -i - 1) } }?.let { it - t <= HOUR_MS } == true
+        fun cameTrue(p: String, t: Long, hours: Double = 1.0) = opens.getValue(p).let { l -> l.binarySearch(t).let { i -> l.getOrNull(if (i >= 0) i else -i - 1) } }?.let { it - t <= hours * HOUR_MS } == true
         val guesses = HashMap<String, ArrayList<Pair<Long, Boolean>>>() // app -> day, came true
         fun record(pkg: String, day: Long) = guesses[pkg]?.filter { day - it.first in 1..TRUST_DAYS }?.let { g -> g.count { it.second } to g.size }
         val rings = HashMap<String, IntArray>()
-        val silent = Rings(); val shown = Rings()
-        for ((day, moments) in line.groupBy { at(it.first, zone).day }.toSortedMap()) {
-            if (day >= today || day < today - days - TRUST_DAYS || day - first < MIN_RECORD_DAYS) continue
+        val silent = Rings(); val shown = Rings(); val judge = Clues.Judge()
+        val past = Clues.Past()
+        fun playDay(day: Long, moments: List<Pair<Long, String>>) {
+            if (day >= today || day < today - days - TRUST_DAYS || day - first < Clues.MIN_DAYS) return
             val dawn = moments.first().first
             val before = opens.mapValues { e -> e.value.filter { it < dawn } }.filterValues { it.isNotEmpty() }
-            val m = model(before, dawn, start, zone) ?: continue
-            val learned = Learned(emptyList(), emptyList(), model = m, skips = skips)
+            val learned = Learned(emptyList(), emptyList(), model = if (day - first < MIN_RECORD_DAYS) null else model(before, dawn, start, zone), skips = skips)
+            val hints = Learned(emptyList(), emptyList(), skips = skips, past = past, record = judge.record(day))
             val known = before.mapValues { it.value.toMutableList() }.toMutableMap()
             for ((t, opened) in moments) {
                 for (p in rank(learned, known, t - 1000L, zone).filter { allowed(it.pkg) }) {
@@ -445,11 +491,25 @@ object Habits {
                     if (silent.mayShow(p, t)) { silent.note(p, t); guesses.getOrPut(p.pkg) { ArrayList() } += day to true_ }
                     if (shown.all.lastOrNull()?.at == t) break // one app at a time
                 }
+                // the clues: every one is held against what came, the best one rings
+                if (past.days.size >= Clues.MIN_DAYS) {
+                    if (day >= today - days && shown.all.lastOrNull()?.at != t) rank(hints, known, t - 1000L, zone, shown.noneToday(t, zone)) { allowed(it.pkg) && shown.mayShow(it, t) }.firstOrNull()?.let { p ->
+                        shown.note(p, t)
+                        rings.getOrPut(p.pkg) { IntArray(2) }.let { it[0]++; if (cameTrue(p.pkg, t, Clues.hours(p.why))) it[1]++ }
+                        onRing(p, t)
+                    }
+                    for (c in past.at(t - 1000L, known, zone)) judge.hear(c, t, day, cameTrue(c.pkg, t, c.kind.hours))
+                }
                 known.getOrPut(opened) { mutableListOf() } += t
             }
         }
-        return rings.map { Tested(it.key, it.value[0], it.value[1]) }.sortedByDescending { it.glows } to
-            guesses.keys.mapNotNull { p -> record(p, today)?.takeIf { it.second > 0 }?.let { p to it } }.toMap()
+        for ((day, moments) in line.groupBy { at(it.first, zone).day }.toSortedMap()) {
+            past.today = day
+            playDay(day, moments)
+            past.add(moments, day, zone)
+        }
+        return Triple(rings.map { Tested(it.key, it.value[0], it.value[1]) }.sortedByDescending { it.glows },
+            guesses.keys.mapNotNull { p -> record(p, today)?.takeIf { it.second > 0 }?.let { p to it } }.toMap(), judge.record(today))
     }
 
     /** The rings of the last [days] days, had they been today's: how often right. */
@@ -458,11 +518,11 @@ object Habits {
     fun replay(opens: Map<String, List<Long>>, now: Long, start: Long, days: Int, allowed: (String) -> Boolean, zone: TimeZone = TimeZone.getDefault(),
                skips: List<Skip> = emptyList(), onRing: (Pick, Long) -> Unit = { _, _ -> }): List<Tested> = play(opens, now, start, days, allowed, zone, skips, onRing).first
 
-    /** For each app, how many of the last weeks' guesses came true. */
-    @JvmStatic
-    @JvmOverloads
-    fun trust(opens: Map<String, List<Long>>, now: Long, start: Long, zone: TimeZone = TimeZone.getDefault(), skips: List<Skip> = emptyList()): Map<String, Pair<Int, Int>> =
-        play(opens, now, start, 0, { true }, zone, skips) { _, _ -> }.second
+    /** For each app, how many of the last weeks' guesses came true, and how each kind of clue did. */
+    fun tried(opens: Map<String, List<Long>>, now: Long, start: Long, zone: TimeZone = TimeZone.getDefault(), skips: List<Skip> = emptyList()): Pair<Map<String, Pair<Int, Int>>, Clues.Record> =
+        play(opens, now, start, 0, { true }, zone, skips) { _, _ -> }.let { it.second to it.third }
+
+    internal fun trust(opens: Map<String, List<Long>>, now: Long, start: Long, zone: TimeZone = TimeZone.getDefault(), skips: List<Skip> = emptyList()) = tried(opens, now, start, zone, skips).first
 
     // ---- headphones and the charger: the app you open right after connecting one
 

@@ -1761,7 +1761,7 @@ public class HomeActivity extends BaseActivity implements Observer {
         String pkg = intent == null ? null : intent.getStringExtra(EXTRA_SHOW_GLOW);
         if (pkg == null) return;
         intent.removeExtra(EXTRA_SHOW_GLOW);
-        mGlowDemoUntil = android.os.SystemClock.uptimeMillis() + 5000L;
+        mGlowDemoUntil = android.os.SystemClock.uptimeMillis() + 10000L;
         mLensView.endSuggestion();
         mLensView.showSuggestion(pkg, getString(R.string.why_time), null);
         Toast.makeText(this, R.string.routine_show_note, Toast.LENGTH_LONG).show();
@@ -1770,7 +1770,7 @@ public class HomeActivity extends BaseActivity implements Observer {
             public void run() {
                 refreshSuggestion(); // back to what it really suggests, if anything
             }
-        }, 5050L);
+        }, 10050L);
     }
 
     private void refreshSuggestion() {
@@ -1790,6 +1790,7 @@ public class HomeActivity extends BaseActivity implements Observer {
                                 nickrout.lenslauncher.util.Suggestions.shown(HomeActivity.this, shown);
                             }
                         };
+                        nickrout.lenslauncher.util.Suggestions.drawn(shown);
                         final android.content.pm.ShortcutInfo chat = chatOf(pkg);
                         String why = nickrout.lenslauncher.util.Suggestions.currentWhy(HomeActivity.this);
                         mLensView.showSuggestion(pkg, chat == null ? why : getString(R.string.why_chat, chat.getShortLabel()), seen,
